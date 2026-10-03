@@ -1,0 +1,17 @@
+.git
+.venv
+**/node_modules
+**/.next
+**/__pycache__
+**/*.db
+**/*.db-*
+.env
+legacy
+**/public/monaco
+**/test-results
+**/playwright-report
+
+.env.*
+**/*.dump
+**/*.sql.gz
+**/backups

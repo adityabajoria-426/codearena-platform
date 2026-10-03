@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
+  <title id="title">Code Arena by Aditya Bajoria</title>
+  <desc id="desc">Practice. Compete. Grow. Full-stack coding practice, SQL learning and skill assessments.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#0d111c"/><stop offset="1" stop-color="#211a40"/></linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#b7a6ff"/><stop offset="1" stop-color="#8069e8"/></linearGradient>
+    <pattern id="grid" width="48" height="48" patternUnits="userSpaceOnUse"><path d="M48 0H0V48" fill="none" stroke="#b5a2ff" stroke-opacity=".05"/></pattern>
+  </defs>
+  <rect width="1280" height="640" fill="url(#bg)"/>
+  <rect width="1280" height="640" fill="url(#grid)"/>
+  <path d="M830 0L598 640H1280V0Z" fill="#a088ff" opacity=".035"/>
+  <g font-family="Arial, Helvetica, sans-serif">
+    <text x="76" y="91" fill="#b4a3ff" font-size="15" font-weight="700" letter-spacing="3">YOUR NEXT BREAKTHROUGH</text>
+    <text x="68" y="239" fill="#f8f6ff" font-size="94" font-weight="700" letter-spacing="-4">Code Arena</text>
+    <text x="76" y="304" fill="#d9d0ff" font-size="38">Practice. Compete. Grow.</text>
+    <text x="76" y="371" fill="#a5aabd" font-size="23">Coding practice, SQL learning and assessments.</text>
+    <rect x="76" y="423" width="160" height="41" rx="20" fill="#272139" stroke="#463a60"/>
+    <text x="156" y="449" text-anchor="middle" fill="#ded6ff" font-size="15">NEXT.JS + FASTAPI</text>
+    <rect x="250" y="423" width="169" height="41" rx="20" fill="#272139" stroke="#463a60"/>
+    <text x="334" y="449" text-anchor="middle" fill="#ded6ff" font-size="15">POSTGRESQL</text>
+    <rect x="433" y="423" width="135" height="41" rx="20" fill="#272139" stroke="#463a60"/>
+    <text x="500" y="449" text-anchor="middle" fill="#ded6ff" font-size="15">VERSION 4.1</text>
+    <text x="76" y="559" fill="#aaa8be" font-size="19" letter-spacing="1">ADITYA BAJORIA</text>
+    <text x="1070" y="559" text-anchor="middle" fill="#9890ae" font-size="13" letter-spacing="2">LEARN. BUILD. GROW.</text>
+  </g>
+  <g transform="translate(940 185)">
+    <rect x="-43" y="-17" width="223" height="234" rx="44" transform="rotate(-12 90 100)" fill="none" stroke="#665584"/>
+    <rect x="22" y="37" width="210" height="204" rx="44" transform="rotate(10 100 100)" fill="#9078e7" opacity=".13"/>
+    <rect width="205" height="205" rx="48" fill="url(#accent)"/>
+    <path d="m78 64-40 39 40 39m51-78 40 39-40 39m-15-88-22 98" fill="none" stroke="white" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="241" cy="-24" r="10" fill="#79d8b7"/>
+    <path d="M-80 168h24m-12-12v24" stroke="#79d8b7" stroke-width="4"/>
+  </g>
+</svg>

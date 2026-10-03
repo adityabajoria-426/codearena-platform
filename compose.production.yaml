@@ -1,0 +1,35 @@
+# Run with: docker compose -f compose.yaml -f compose.production.yaml up -d --build
+x-production-env: &production-env
+  ENVIRONMENT: production
+  COOKIE_SECURE: "true"
+  WEB_ORIGIN: https://${DOMAIN:?Set DOMAIN to the public hostname}
+services:
+  migrate:
+    environment: *production-env
+  worker:
+    environment: *production-env
+  beat:
+    environment: *production-env
+  api:
+    environment: *production-env
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000", --no-access-log, --proxy-headers, --forwarded-allow-ips, "*"]
+  proxy:
+    image: caddy:2-alpine
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?Set DOMAIN to the public hostname}
+      TLS_EMAIL: ${TLS_EMAIL:?Set TLS_EMAIL for certificate notices}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      api: {condition: service_healthy}
+      web: {condition: service_started}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+volumes:
+  caddy-data:
+  caddy-config:

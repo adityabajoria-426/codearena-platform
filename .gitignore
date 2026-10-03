@@ -1,51 +1,37 @@
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-
-# Virtual environment
-venv/
-env/
-.venv/
-
-# Environment variables
 .env
-
-# OS files
+.env.*
+!.env.example
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+*.pyc
+*.db
+*.db-*
+node_modules/
+.next/
+*.tsbuildinfo
+apps/web/public/monaco/
+playwright-report/
+test-results/
+celerybeat-schedule*
 .DS_Store
 Thumbs.db
-
-# VS Code
-.vscode/
-
-# PyCharm
-.idea/
-
-# Logs
 *.log
 
-# SQLite (if accidentally created)
-*.sqlite3
+backups/
+*.dump
+*.sql.gz
 
-# PostgreSQL dumps (optional)
-*.sql.dump
-
-# Temporary files
-*.tmp
-*.temp
-
-# Python build files
-build/
-dist/
-*.egg-info/
-
-# Jupyter (if used later)
-.ipynb_checkpoints/
-
-# Secrets (IMPORTANT)
-config.py
-db_config.py
-
-# Ignore compiled python files
-*.pyc
+# Credentials, local tooling and exported releases
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+.coverage
+htmlcov/
+.idea/
+.vscode/
+/deliverables/
+/codearena*.zip

@@ -1,0 +1,24 @@
+name: Feature request
+description: Suggest an improvement with a concrete use case.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What would this help someone do?
+      description: Describe the user's problem before describing the feature.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed behavior
+      description: Explain the smallest useful version of your idea.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or examples
+      description: Existing workarounds, mockups, or related issues.
