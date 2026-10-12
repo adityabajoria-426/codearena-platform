@@ -17,7 +17,6 @@ import {
   Menu,
   X,
   ChevronRight,
-  Github,
   ShieldCheck,
   Zap,
   BookOpen,
@@ -228,7 +227,7 @@ export default function Arena() {
             target="_blank"
             rel="noreferrer"
           >
-            <Github size={16} /> Author on GitHub <ArrowRight size={14} />
+            <Code2 size={16} /> Author on GitHub <ArrowRight size={14} />
           </a>
           {user && (
             <Link className="repo-link" href="/account">
