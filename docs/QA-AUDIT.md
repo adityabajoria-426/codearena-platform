@@ -35,7 +35,7 @@ The browser suite separately typed solutions into Monaco, ran samples, checked v
 | Default Chromium suite | 23 passed without retries on a fresh database |
 | Chromium with the Docker judge | 5 passed, including the SQL test shared with the default suite |
 
-Together the two suites cover 27 distinct browser scenarios. The SQL scenario runs in both suites. Use the commands in the README to repeat the browser suites. The default suite exercises SQL and the disabled-judge state. The additional command `python scripts/e2e.py --local-judge execution.spec.ts` checks all four languages.
+Together the two suites cover 27 distinct browser scenarios. The SQL scenario runs in both suites. Use the [validation commands](VALIDATION.md#reproduce) to repeat the browser suites. The default suite exercises SQL and the disabled-judge state. The additional command `python scripts/e2e.py --local-judge execution.spec.ts` checks all four languages.
 
 ## Findings and fixes
 
@@ -128,7 +128,7 @@ ORDER BY id;
 
 ## Test environment and limits
 
-The Next.js production build ran with a development-mode FastAPI service, a separate worker and a temporary SQLite database. Backend tests also ran against PostgreSQL. The private preview uses its own demo database. The full-stack application and the separate browser-only preview linked from the original README have different capabilities.
+The Next.js production build ran with a development-mode FastAPI service, a separate worker and a temporary SQLite database. Backend tests also ran against PostgreSQL.
 
 The combined browser and direct HTTP checks reached all 52 documented operations across 47 API paths. This counts one HTTP method and path template as an operation. The OpenAPI schema and development documentation, health and readiness endpoints returned HTTP 200. The admin overview and a private question revision were exercised directly through the API. The only 5xx response recorded on the final test server was an expected HTTP 503 when calling the coach directly with the provider disabled.
 

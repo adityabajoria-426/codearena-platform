@@ -1,6 +1,6 @@
 # Upload Code Arena as a new GitHub repository
 
-This package follows the SmartKart setup: a polished README, product previews, roadmap, collaboration templates and existing CI. It is prepared for a fresh repository, independent of the original `CODE_ARENA` repository.
+Use this guide to publish a fresh copy of Code Arena with its README, screenshots, roadmap, collaboration templates and CI workflows. For changes to an existing repository, go to [Work with branches](#5-work-with-branches).
 
 ## Repository details
 
@@ -8,8 +8,8 @@ This package follows the SmartKart setup: a polished README, product previews, r
 | --- | --- |
 | Owner | `adityabajoria-426` |
 | Name | `codearena-platform` |
-| Visibility | **Private** initially, matching SmartKart; switch to Public when you want to share the portfolio |
-| Description | Full-stack coding practice and assessment platform with SQL labs, contests, classrooms, private recruiter tests and durable judging. |
+| Visibility | Choose **Private** to review the project before sharing it publicly |
+| Description | A full-stack platform for coding practice, contests and classroom assignments. Students get automated feedback in Python, C++, Java and SQL. Recruiters can run private, timed assessments. |
 | Default branch | `main` |
 | License | MIT; already included |
 | Website | Leave empty until you have a working hosted URL |
@@ -73,13 +73,13 @@ The `.gitignore` already excludes `.env`, dependency folders, build output, loca
 1. Refresh the repository home page. The README banner, product screenshots, local validation results and navigation should render.
 2. Use the **About** gear to add the description and topics above.
 3. When the repository is public, open **Settings → General → Social preview → Edit → Upload an image** and choose `docs/images/social-preview.png`. It is 1280 × 640 and below 1 MB. GitHub's [social-preview documentation](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/customizing-your-repositorys-social-media-preview) explains visibility restrictions.
-4. Open **Actions** and inspect the first **Code Arena CI** run. The README's 73/8 results describe local release verification, not a claim that this new remote workflow already passed.
+4. Open **Actions** and inspect the first **Code Arena CI** run. Check the results for the current commit. The evaluation linked from the README records a separate test run.
 5. Optionally enable private vulnerability reporting in repository settings. Keep sensitive reports out of public issues.
 6. For collaboration, use **Settings → Collaborators → Add people**. The included CODEOWNERS, bug/feature forms and pull-request template are ready to use.
 
 GitHub hosts the source repository. This full-stack app needs a backend, database and workers for a live deployment; GitHub Pages does not run those services. Follow [DEPLOYMENT.md](DEPLOYMENT.md) when choosing hosting.
 
-## 5. Work with branches like SmartKart
+## 5. Work with branches
 
 ```bat
 git switch -c feature/your-change
