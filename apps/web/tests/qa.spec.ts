@@ -106,6 +106,7 @@ test("dashboard links, search, filters, account errors, every mobile menu item a
     await link.click();
     await expect(page).toHaveURL(new URL(url!, "http://localhost:3000").href);
     await nav(page, "/").click();
+    await expect(page.locator(".dashboard-hero")).toBeVisible();
   }
   const search = page.getByLabel("Search challenges", { exact: true });
   await search.fill("Mirror Word");
