@@ -18,6 +18,14 @@ This release is a portfolio/campus pilot, not an audited hostile multi-tenant ex
 
 Report a suspected vulnerability privately to the repository owner using GitHub's private vulnerability reporting if enabled. Do not post live credentials, exploit targets, or student data in public issues.
 
+## Dependency checks
+
+From `apps/web`, run `npm ci`, `npm audit`, and `npm ls dompurify`. Monaco 0.58.0 includes a separate copy of DOMPurify in its prebuilt editor and its source tree. The npm override resolves the package dependency. The Webpack alias makes the editor use that same package in development and production. Only the editor worker is copied to `public/monaco`.
+
+When updating Monaco, check its sanitizer import against `next.config.mjs`. Run `npm run build` and verify that the DOMPurify version in the browser chunks matches the installed package. Run the browser tests before merging.
+
+For Python, audit the API and development requirements with `pip-audit -r services/api/requirements-dev.txt` from the repository root. Check the original CLI dependencies separately with `pip-audit -r requirements.txt -r legacy/requirements.txt`.
+
 ## V4 boundaries
 
 Private assessment questions require author/admin access or a candidate's active, unrevoked attempt. Recruiters review only their own assessments. Single-use invitation codes are bearer credentials, not verified candidate identity. The app provides no proctoring or plagiarism guarantee. Public questions remain public when used in assessments.

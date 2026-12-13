@@ -1,7 +1,12 @@
 "use client";
 import Editor, { loader } from "@monaco-editor/react";
+import * as monaco from "monaco-editor";
 import { useCallback, useRef } from "react";
-loader.config({ paths: { vs: "/monaco/vs" } });
+
+self.MonacoEnvironment = {
+  getWorker: () => new Worker("/monaco/editor.worker.js"),
+};
+loader.config({ monaco });
 
 export default function CodeEditor({
   value,
