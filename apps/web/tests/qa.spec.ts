@@ -46,6 +46,7 @@ test("guest navigation, login failure, guest hints, bad routes and missing attem
   await page.goto("/");
   await page.getByRole("link", { name: "Enter the arena" }).click();
   await page.locator(".auth-switch a").click();
+  await expect(button(page, "Sign in")).toBeVisible();
   await page.getByLabel("Email address").fill("nobody@example.test");
   await page.getByLabel("Password", { exact: true }).fill("Nonexistent!2026");
   await button(page, "Sign in").click();
