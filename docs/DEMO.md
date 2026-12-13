@@ -1,33 +1,36 @@
 # A five-minute Code Arena demo
 
-## Try the hosted preview
-
-Open **[Code Arena](https://codearena.adityabajorialis.chatgpt.site)** while signed in to the owner's ChatGPT account. This is a private interactive preview, hosted through ChatGPT Sites like SmartKart.
-
-Start with **SQL Lab → Delivered Shipments**, run the query below, submit it, and reopen the saved attempt. SQL executes in the browser; attempts, bookmarks and progress remain in that browser. You can also explore the catalog, learning paths, notifications and demo contests.
-
-The preview does not host the Python API or judging worker. Shared accounts, role permissions, recruiter workflows and persistent server data require the full application. The preview's **Preview details** page explains its limits.
-
 ## Run the full application on localhost
 
-Install Python 3.12+ and Node.js 24 with npm. Extract `codearena.zip` and open a terminal in the `codearena` folder containing `README.md`.
+Install Python 3.12 or later, Node.js 24 and npm. From the repository root, run `python scripts/dev.py --setup` and open [localhost:3000](http://localhost:3000). On Windows you can use `py -3.12 scripts/dev.py --setup`. The launcher installs dependencies, applies migrations, creates local demo accounts and starts the web app, API and worker.
 
-Run `python scripts/dev.py --setup` from the root and open `http://localhost:3000`. Use the local demo accounts below with password `ArenaDemo!2026`. They are for local development only.
+Keep the terminal open during the demo. Press Ctrl+C to stop the services. For subsequent sessions, run `python scripts/dev.py`. SQL works with the local SQLite database without an external judge.
 
-On Windows, `py -3.12 scripts/dev.py --setup` is an alternative when Python is installed through the Python launcher. Keep the terminal open while using the app. For later runs, use `python scripts/dev.py`; Ctrl+C stops the services.
+### Local demo accounts
 
-| Time | Show | Explain |
+Use the password `ArenaDemo!2026` for these local accounts. Production mode refuses demo accounts.
+
+| Role | Email |
+| --- | --- |
+| Student | `student@codearena.local` |
+| Faculty | `faculty@codearena.local` |
+| Recruiter | `recruiter@codearena.local` |
+| Admin | `admin@codearena.local` |
+
+## Walkthrough
+
+| Time | Show | What to demonstrate |
 | --- | --- | --- |
-| 0:00–0:45 | Student dashboard and learning paths | Progress comes from saved submissions; paths and bookmarks help students choose their next task. |
-| 0:45–2:00 | SQL Lab → Delivered Shipments | Run samples, submit against all datasets, inspect the verdict, then open the saved source. |
-| 2:00–2:45 | Notifications and account security | Results persist after leaving the editor; password changes revoke other sessions. |
-| 2:45–3:45 | Faculty classroom | Create a class and assignment, then show how membership and deadlines control submissions. |
-| 3:45–4:30 | Recruiter assessment | Select questions and show single-use invitations, the assessment window and frozen problem versions. |
-| 4:30–5:00 | Admin operations and architecture | Explain durable jobs, leases, retry controls, audit history and the separate judge service. |
+| 0:00–0:45 | Student dashboard | Open a learning path and bookmark a challenge. |
+| 0:45–2:00 | SQL Lab → Delivered Shipments | Compare the sample results, submit the corrected query and reopen the saved code. |
+| 2:00–2:45 | Notifications and account security | Find the verdict after leaving the editor and review active sessions. |
+| 2:45–3:45 | Faculty classroom | Create an assignment, set a deadline and open the progress report. |
+| 3:45–4:30 | Recruiter assessment | Choose questions, issue an invitation and show which question versions the assessment uses. |
+| 4:30–5:00 | Admin operations | Inspect queue health, failed jobs and audit history. |
 
-Demo emails: `student@codearena.local`, `faculty@codearena.local`, `recruiter@codearena.local`, and `admin@codearena.local`.
+### Delivered Shipments
 
-Use this valid SQL submission:
+As a student, open **SQL Lab → Delivered Shipments**. Run the query below without the `WHERE` line first. The sample returns five rows, with the first difference at row two. Restore the filter, select **Run samples** and then **Submit**.
 
 ```sql
 SELECT id, city, amount
@@ -36,12 +39,27 @@ WHERE status = 'delivered'
 ORDER BY id;
 ```
 
-The demo needs no external key for SQL. State clearly that Python/C++/Java execution requires a configured Judge0 endpoint and optional AI coaching requires provider credentials. Empty reports remain empty until participants submit; do not present seeded or invented scores as real results.
+The sample returns shipment IDs 1, 3 and 4. A sample run leaves the score unchanged. Submission checks both datasets and saves the verdict. Open **Notifications** to revisit the result.
+
+## Run all four languages locally
+
+For trusted exercises on a private machine, start Docker with Linux containers and stop any running development server. Run `python scripts/dev.py --setup --local-judge` on first use or `python scripts/dev.py --local-judge` after setup. The first run downloads a Linux image and compilers. Each non-SQL case runs in a new container.
+
+Open **Practice → Array Total** and replace the Python starter with the following solution.
+
+```python
+n = int(input())
+print(sum(map(int, input().split())))
+```
+
+**Run samples** should show `11`. **Submit** checks four cases. See the [QA report](QA-AUDIT.md) for C++ and Java examples.
+
+The local runner needs Docker access. Use it only with code you trust. For shared deployments, configure a separate [Judge0 service](DEPLOYMENT.md#connect-the-code-judge). See the [security model](../SECURITY.md) for execution boundaries.
 
 ## Three engineering details worth explaining
 
-1. **A queue message is not the only copy of a job.** The submission is saved in the database before publication; recovery can requeue work if the broker fails.
-2. **An assessment is a snapshot.** Problem versions and points are frozen so later author edits cannot change what a candidate is graded against.
-3. **Authorization belongs on the server.** Roles, ownership, membership, private questions and deadlines are checked by the API.
+1. **Job recovery.** The API saves the submission before sending it to the queue. A recovery task can requeue it if delivery fails.
+2. **Assessment consistency.** The assessment preserves each question version and its points, so later author edits leave the grading criteria intact.
+3. **Authorization.** The API checks roles, ownership, membership and deadlines before accepting submissions.
 
-The [architecture guide](ARCHITECTURE.md) and [validation record](VALIDATION.md) provide the detail behind these statements.
+The [architecture guide](ARCHITECTURE.md) and [validation record](VALIDATION.md) explain how these behaviors are tested.
