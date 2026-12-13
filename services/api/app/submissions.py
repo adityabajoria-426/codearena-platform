@@ -5,7 +5,17 @@ from sqlalchemy import select, func
 from sqlalchemy.exc import IntegrityError
 from .config import settings
 from .db import get_db, utcnow
-from .models import Problem, ProblemVersion, Submission, Contest, Enrollment, Assignment, Assessment, AssessmentAttempt
+from .models import (
+    Problem,
+    ProblemVersion,
+    Submission,
+    Contest,
+    Enrollment,
+    Assignment,
+    Assessment,
+    AssessmentAttempt,
+    User,
+)
 from .security import current_user, limiter
 from .schemas import SubmitInput
 from .services import (
@@ -29,6 +39,9 @@ def submit(
     db=Depends(get_db),
 ):
     fingerprint = hashlib.sha256(json.dumps(data.model_dump(), sort_keys=True).encode()).hexdigest()
+    # Lock one stable row even on the first submission. Check replays and
+    # pending capacity under the same lock without blocking judging workers.
+    db.scalar(select(User.id).where(User.id == user.id).with_for_update())
     existing = db.scalar(
         select(Submission).where(Submission.user_id == user.id, Submission.idempotency_key == idempotency_key)
     )
@@ -37,8 +50,6 @@ def submit(
             raise HTTPException(409, "This request key was already used with different code")
         return submission_dict(existing, db, True)
     limiter.check(f"submit:{user.id}", 20)
-    # Serialize admission for one account on PostgreSQL, including concurrent clients.
-    db.scalar(select(Submission).where(Submission.user_id == user.id).with_for_update())
     active = db.scalar(
         select(func.count())
         .select_from(Submission)
@@ -60,7 +71,7 @@ def submit(
         raise HTTPException(404, "Problem not found")
     if (p.kind == "sql") != (data.language == "sql"):
         raise HTTPException(422, "Choose a language supported by this problem")
-    if data.language != "sql" and (not settings.judge0_url or data.language not in settings.language_ids):
+    if data.language != "sql" and (not settings.judge_configured or data.language not in settings.language_ids):
         raise HTTPException(
             503, "Code execution is not configured. Set JUDGE0_URL on the API and worker. SQL Lab is available."
         )
@@ -117,4 +128,3 @@ def submission(sid: str, user=Depends(current_user), db=Depends(get_db)):
         if not attempt or not assessment_owned(db.get(Assessment, attempt.assessment_id), user):
             raise HTTPException(403, "This submission belongs to another user")
     return submission_dict(s, db, True)
-

@@ -12,7 +12,7 @@ from app.cache import CatalogCache, catalog_cache
 from app.config import settings, Settings
 from app.db import utcnow
 from app.models import Notification, Session, ErrorEvent, AuditEvent, Submission
-from app.security import RateLimiter
+from app.security import RateLimiter, limiter
 from app.worker import process_submission, maintenance
 from test_platform import submit
 
@@ -196,7 +196,7 @@ def test_catalog_cache_only_public_data_and_invalidation(env, monkeypatch):
 
     _, body = private_question(owner)
     monkeypatch.setattr(settings, "testing", False)
-    monkeypatch.setattr(main.limiter, "check", lambda *a, **kw: None)
+    monkeypatch.setattr(limiter, "check", lambda *a, **kw: None)
     catalog_cache.invalidate()
     try:
         first, second = alice.get("/api/problems"), alice.get("/api/problems")
@@ -315,3 +315,15 @@ def test_lost_worker_lease_cannot_publish_result_or_notification(env):
     process_submission(sid, factory, LostLease())
     assert alice.get("/api/submissions/" + sid).json()["verdict"] == "RUNNING"
     assert alice.get("/api/notifications").json()["items"] == []
+
+
+def test_local_judge_is_explicit_and_development_only():
+    local = Settings(environment="development", queue_mode="local", local_judge=True, judge0_url="")
+    local.validate()
+    assert local.judge_configured
+    for key, value in [("environment", "production"), ("queue_mode", "celery"), ("judge0_url", "https://judge.test")]:
+        original = getattr(local, key)
+        setattr(local, key, value)
+        with pytest.raises(RuntimeError, match="Local judging"):
+            local.validate()
+        setattr(local, key, original)

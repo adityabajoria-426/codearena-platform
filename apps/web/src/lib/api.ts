@@ -24,6 +24,7 @@ export type Sample = {
   dataset?: string;
 };
 export type ProblemDetail = Problem & {
+  assessment_id?: string;
   statement: string;
   constraints: string;
   starter: Record<string, string>;
@@ -39,6 +40,8 @@ export type TestResult = {
   stdout?: string;
   error?: string;
   expected?: unknown;
+  expected_columns?: string[];
+  ordered?: boolean;
   rows?: unknown[][];
   columns?: string[];
   runtime_ms?: number;

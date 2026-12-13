@@ -338,7 +338,15 @@ export function AssessmentPage({ id }: { id: string }) {
   } = useResource<AssessmentDetail>("/assessments/" + id);
   const [actionError, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [token, setToken] = useState("");
+  const [invitation, setInvitation] = useState<{
+    id: string;
+    token: string;
+  } | null>(null);
+  const token =
+    invitation &&
+    !a?.invites?.some((i) => i.id === invitation.id && (i.revoked || i.claimed))
+      ? invitation.token
+      : "";
   const [copied, setCopied] = useState(false);
   const [review, setReview] = useState<string | null>(null);
   useEffect(() => {
@@ -365,11 +373,11 @@ export function AssessmentPage({ id }: { id: string }) {
     setError("");
     const form = e.currentTarget;
     try {
-      const r = await send<{ token: string }>(
+      const r = await send<{ id: string; token: string }>(
         "/assessments/" + id + "/invites",
         { label: new FormData(form).get("label") },
       );
-      setToken(r.token);
+      setInvitation(r);
       setCopied(false);
       form.reset();
       reload();

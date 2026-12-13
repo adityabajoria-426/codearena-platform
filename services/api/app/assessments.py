@@ -137,15 +137,19 @@ def assessments(user=Depends(current_user), db=Depends(get_db)):
         else []
     )
     pairs = db.execute(
-        select(Assessment, AssessmentAttempt)
-        .join(AssessmentAttempt)
+        select(Assessment, AssessmentAttempt, AssessmentInvite.revoked)
+        .join(AssessmentAttempt, AssessmentAttempt.assessment_id == Assessment.id)
+        .join(AssessmentInvite, AssessmentAttempt.invite_id == AssessmentInvite.id)
         .where(AssessmentAttempt.user_id == user.id)
         .order_by(AssessmentAttempt.created_at.desc())
         .limit(100)
     ).all()
     return {
         "owned": [summary(a) for a in mine],
-        "invitations": [dict(summary(a), attempt_id=t.id, state=attempt_state(t, a)) for a, t in pairs],
+        "invitations": [
+            dict(summary(a), attempt_id=t.id, state="Revoked" if revoked else attempt_state(t, a))
+            for a, t, revoked in pairs
+        ],
     }
 
 

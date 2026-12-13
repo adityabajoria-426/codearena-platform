@@ -119,7 +119,7 @@ export function ContestPage({ id }: { id: string }) {
   const [actionError, setActionError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    if (c?.status !== "Live") return;
+    if (!c || c.status === "Ended") return;
     const t = setInterval(reload, 5000);
     return () => clearInterval(t);
   }, [c?.status, reload]);
@@ -173,7 +173,23 @@ export function ContestPage({ id }: { id: string }) {
           <span className="muted">{c.problem_count} problems</span>
         </div>
         {c.problems?.length ? (
-          <ProblemRows problems={c.problems} context={"?contest=" + id} />
+          <>
+            {c.status === "Live" && !c.joined && (
+              <p className="panel-subtitle">
+                These links open in practice mode. Join the contest first to
+                count submissions toward the standings.
+              </p>
+            )}
+            {c.status === "Ended" && (
+              <p className="panel-subtitle">
+                The contest has ended. These challenges open in practice mode.
+              </p>
+            )}
+            <ProblemRows
+              problems={c.problems}
+              context={c.status === "Live" && c.joined ? "?contest=" + id : ""}
+            />
+          </>
         ) : (
           <Empty>Challenges unlock when the contest starts.</Empty>
         )}
@@ -335,7 +351,6 @@ export function ClassroomsPage({ user }: { user: User }) {
                   maxLength={32}
                   required
                   placeholder="Enter the code from your faculty"
-                  autoFocus
                 />
               </label>
             ) : (
@@ -347,7 +362,6 @@ export function ClassroomsPage({ user }: { user: User }) {
                   maxLength={120}
                   required
                   placeholder="ICT · Data Structures · Semester 5"
-                  autoFocus
                 />
               </label>
             )}
@@ -381,6 +395,20 @@ export function ClassroomPage({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [report, setReport] = useState<Report | null>(null);
   const [copied, setCopied] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const next = Math.min(
+      ...(c?.assignments || [])
+        .map((a) => Date.parse(a.due_at))
+        .filter((due) => due > now),
+    );
+    if (!Number.isFinite(next)) return;
+    const timeout = setTimeout(
+      () => setNow(Date.now()),
+      Math.min(2147483647, Math.max(1, next - Date.now())),
+    );
+    return () => clearTimeout(timeout);
+  }, [c, now]);
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setBusy(true);
@@ -437,8 +465,16 @@ export function ClassroomPage({ id }: { id: string }) {
           <button
             className="button small"
             onClick={async () => {
-              await navigator.clipboard.writeText(c.join_code || "");
-              setCopied(true);
+              try {
+                await navigator.clipboard.writeText(c.join_code || "");
+                setCopied(true);
+                setActionError("");
+              } catch {
+                setCopied(false);
+                setActionError(
+                  "Clipboard access is unavailable. Select the invite code above and copy it manually.",
+                );
+              }
             }}
           >
             <Copy size={14} />
@@ -459,8 +495,8 @@ export function ClassroomPage({ id }: { id: string }) {
               <p className="muted">Due {date(a.due_at)}</p>
             </div>
             <div className="button-row">
-              <Tag kind={new Date(a.due_at) > new Date() ? "live" : "ended"}>
-                {new Date(a.due_at) > new Date() ? "Open" : "Closed"}
+              <Tag kind={Date.parse(a.due_at) > now ? "live" : "ended"}>
+                {Date.parse(a.due_at) > now ? "Open" : "Closed · Practice only"}
               </Tag>
               {c.owned && (
                 <>
@@ -490,7 +526,10 @@ export function ClassroomPage({ id }: { id: string }) {
               )}
             </div>
           </div>
-          <ProblemRows problems={a.problems} context={"?assignment=" + a.id} />
+          <ProblemRows
+            problems={a.problems}
+            context={Date.parse(a.due_at) > now ? "?assignment=" + a.id : ""}
+          />
         </section>
       ))}
       {!c.assignments.length && (

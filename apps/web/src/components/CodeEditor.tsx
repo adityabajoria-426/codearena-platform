@@ -7,13 +7,17 @@ export default function CodeEditor({
   value,
   language,
   onChange,
+  onRun,
   onSubmit,
 }: {
   value: string;
   language: string;
   onChange: (s: string) => void;
+  onRun: () => void;
   onSubmit: () => void;
 }) {
+  const runRef = useRef(onRun);
+  runRef.current = onRun;
   const submitRef = useRef(onSubmit);
   submitRef.current = onSubmit;
   const changeRef = useRef(onChange);
@@ -26,11 +30,15 @@ export default function CodeEditor({
     <Editor
       height="100%"
       theme="vs-dark"
-      language={language === "cpp" ? "cpp" : language}
+      language={language}
       value={value}
       onChange={handleChange}
       loading={<div className="loading">Loading editor…</div>}
       onMount={(editor, monaco) => {
+        editor.addCommand(
+          monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.Enter,
+          () => runRef.current(),
+        );
         editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () =>
           submitRef.current(),
         );

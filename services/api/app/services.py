@@ -3,6 +3,7 @@ from datetime import timedelta
 from fastapi import HTTPException
 from sqlalchemy import select, func
 from .db import utcnow, iso
+from .config import settings
 from .models import (
     User,
     Problem,
@@ -14,6 +15,7 @@ from .models import (
     Contest,
     Assessment,
     AssessmentAttempt,
+    AssessmentInvite,
 )
 
 
@@ -100,7 +102,9 @@ def ensure_hints_allowed(db, p, user):
     active = db.scalars(
         select(Assessment)
         .join(AssessmentAttempt)
+        .join(AssessmentInvite, AssessmentAttempt.invite_id == AssessmentInvite.id)
         .where(
+            AssessmentInvite.revoked.is_(False),
             AssessmentAttempt.user_id == user.id,
             AssessmentAttempt.started_at.is_not(None),
             AssessmentAttempt.expires_at > utcnow(),
@@ -222,6 +226,21 @@ def assignment_report(db, assignment):
     return sorted(rows, key=lambda x: (-x["score"], x["handle"]))
 
 
+def solved_problem_ids(user):
+    return (
+        select(Submission.problem_id)
+        .join(Problem)
+        .where(
+            Submission.user_id == user.id,
+            Submission.verdict == "ACCEPTED",
+            Submission.mode == "submit",
+            Submission.assessment_attempt_id.is_(None),
+            Problem.visibility == "public",
+        )
+        .distinct()
+    )
+
+
 def dashboard(db, user):
     public_ids = select(Problem.id).where(Problem.visibility == "public")
     practice = (
@@ -262,12 +281,10 @@ def dashboard(db, user):
     for p in db.scalars(select(Problem).where(Problem.id.in_(ids))):
         for topic in p.topics:
             topics[topic] += 1
-    recommendations = db.scalars(
-        select(Problem)
-        .where(Problem.visibility == "public", ~Problem.id.in_(ids))
-        .order_by(Problem.points, Problem.id)
-        .limit(3)
-    ).all()
+    recommended = select(Problem).where(Problem.visibility == "public", ~Problem.id.in_(ids))
+    if not settings.judge_configured:
+        recommended = recommended.order_by((Problem.kind == "sql").desc())
+    recommendations = db.scalars(recommended.order_by(Problem.points, Problem.id).limit(3)).all()
     return {
         "solved": len(ids),
         "points": sum(p[1] for p in solved),

@@ -4,9 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from .db import get_db, utcnow
-from .models import Problem, Submission, LearningEnrollment, Bookmark
+from .models import Problem, LearningEnrollment, Bookmark
 from .security import current_user
-from .services import problem_dict, get_or_404
+from .services import problem_dict, get_or_404, solved_problem_ids
 
 router = APIRouter(prefix="/api")
 PATHS = [
@@ -161,20 +161,7 @@ PATHS = [
 
 
 def solved_ids(db, user):
-    return set(
-        db.scalars(
-            select(Submission.problem_id)
-            .join(Problem)
-            .where(
-                Submission.user_id == user.id,
-                Submission.verdict == "ACCEPTED",
-                Submission.mode == "submit",
-                Submission.assessment_attempt_id.is_(None),
-                Problem.visibility == "public",
-            )
-            .distinct()
-        )
-    )
+    return set(db.scalars(solved_problem_ids(user)))
 
 
 def path_view(db, path, user, solved):

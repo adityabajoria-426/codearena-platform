@@ -100,7 +100,8 @@ export default function Operations({ user }: { user: User }) {
             : "Disabled"}
         </span>
         <span>
-          Judge0: {data.judge_configured ? "Configured" : "Not configured"}
+          Code execution:{" "}
+          {data.judge_configured ? "Configured" : "Not configured"}
         </span>
         <span>
           AI coaching: {data.ai_configured ? "Configured" : "Not configured"}

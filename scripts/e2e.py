@@ -9,6 +9,7 @@ import sys
 import tempfile
 import time
 import urllib.request
+from docker_judge import worker_command
 
 ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "services" / "api"
@@ -30,7 +31,8 @@ def ready(url, process):
 
 def main():
     npm = shutil.which("npm.cmd" if os.name == "nt" else "npm")
-    for port in (3000, 8000):
+    api_port = int(os.getenv("CODEARENA_API_PORT", "8000"))
+    for port in (3000, api_port):
         with socket.socket() as sock:
             if sock.connect_ex(("127.0.0.1", port)) == 0:
                 raise SystemExit(
@@ -42,13 +44,15 @@ def main():
             DATABASE_URL="sqlite:///" + str(Path(tmp) / "e2e.db"),
             ENVIRONMENT="development",
             WEB_ORIGIN="http://localhost:3000",
+            WEB_HOST="127.0.0.1",
+            PORT="3000",
             COOKIE_SECURE="false",
             QUEUE_MODE="local",
             JUDGE0_URL="",
             OPENAI_API_KEY="",
             AI_MODEL="",
             NEXT_TELEMETRY_DISABLED="1",
-            API_INTERNAL_URL="http://127.0.0.1:8000",
+            API_INTERNAL_URL=f"http://127.0.0.1:{api_port}",
         )
         subprocess.run(
             [sys.executable, "-m", "alembic", "upgrade", "head"],
@@ -59,6 +63,17 @@ def main():
         subprocess.run(
             [sys.executable, "-m", "app.seed", "--demo"], cwd=API, env=env, check=True
         )
+        subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "seed_e2e.py")],
+            cwd=API,
+            env=env,
+            check=True,
+        )
+        playwright_args = sys.argv[1:]
+        local_judge = "--local-judge" in playwright_args
+        if local_judge:
+            playwright_args.remove("--local-judge")
+        worker = worker_command(env, sys.executable, local_judge)
         processes = []
         handles = []
         try:
@@ -74,12 +89,13 @@ def main():
                         "--host",
                         "127.0.0.1",
                         "--port",
-                        "8000",
+                        str(api_port),
                     ],
                     API,
                 ),
-                ("worker", [sys.executable, "-m", "app.worker"], API),
-                ("web", [npm, "run", "start"], WEB),
+                ("worker", worker, API),
+                # Own the server process directly so cleanup also frees port 3000.
+                ("web", [shutil.which("node"), "scripts/start.mjs"], WEB),
             ]:
                 handle = open(Path(tmp) / (label + ".log"), "w+", encoding="utf-8")
                 handles.append(handle)
@@ -88,10 +104,10 @@ def main():
                         args, cwd=cwd, env=env, stdout=handle, stderr=subprocess.STDOUT
                     )
                 )
-            ready("http://127.0.0.1:8000/api/health", processes[0])
+            ready(env["API_INTERNAL_URL"] + "/api/health", processes[0])
             ready("http://localhost:3000/login", processes[2])
             result = subprocess.run(
-                [npm, "run", "test:e2e", "--", *sys.argv[1:]], cwd=WEB, env=env
+                [npm, "run", "test:e2e", "--", *playwright_args], cwd=WEB, env=env
             )
             if result.returncode == 0 and env.get("CAPTURE_SCREENSHOTS") == "1":
                 subprocess.run(

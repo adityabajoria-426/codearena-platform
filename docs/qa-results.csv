@@ -1,0 +1,65 @@
+Exercise,Language,Tests,Passed,Verdict,Sample output ( / separates lines)
+Array Total,python,4,4,ACCEPTED,11
+Array Total,cpp,4,4,ACCEPTED,11
+Array Total,java,4,4,ACCEPTED,11
+Peak Reading,python,3,3,ACCEPTED,9
+Peak Reading,cpp,3,3,ACCEPTED,9
+Peak Reading,java,3,3,ACCEPTED,9
+Reverse the Route,python,3,3,ACCEPTED,40 30 20 10
+Reverse the Route,cpp,3,3,ACCEPTED,40 30 20 10
+Reverse the Route,java,3,3,ACCEPTED,40 30 20 10
+Distinct Devices,python,3,3,ACCEPTED,4
+Distinct Devices,cpp,3,3,ACCEPTED,4
+Distinct Devices,java,3,3,ACCEPTED,4
+Mirror Word,python,4,4,ACCEPTED,YES
+Mirror Word,cpp,4,4,ACCEPTED,YES
+Mirror Word,java,4,4,ACCEPTED,YES
+Bracket Gate,python,4,4,ACCEPTED,YES
+Bracket Gate,cpp,4,4,ACCEPTED,YES
+Bracket Gate,java,4,4,ACCEPTED,YES
+Pair Budget,python,4,4,ACCEPTED,YES
+Pair Budget,cpp,4,4,ACCEPTED,YES
+Pair Budget,java,4,4,ACCEPTED,YES
+Range Ledger,python,3,3,ACCEPTED,7 / 13 / 5
+Range Ledger,cpp,3,3,ACCEPTED,7 / 13 / 5
+Range Ledger,java,3,3,ACCEPTED,7 / 13 / 5
+Best Profit Streak,python,3,3,ACCEPTED,6
+Best Profit Streak,cpp,3,3,ACCEPTED,6
+Best Profit Streak,java,3,3,ACCEPTED,6
+First Match,python,3,3,ACCEPTED,2
+First Match,cpp,3,3,ACCEPTED,2
+First Match,java,3,3,ACCEPTED,2
+Merge Bookings,python,3,3,ACCEPTED,1 6 / 8 12
+Merge Bookings,cpp,3,3,ACCEPTED,1 6 / 8 12
+Merge Bookings,java,3,3,ACCEPTED,1 6 / 8 12
+Campus Paths,python,4,4,ACCEPTED,6
+Campus Paths,cpp,4,4,ACCEPTED,6
+Campus Paths,java,4,4,ACCEPTED,6
+Stair Sprint,python,4,4,ACCEPTED,5
+Stair Sprint,cpp,4,4,ACCEPTED,5
+Stair Sprint,java,4,4,ACCEPTED,5
+Network Reach,python,3,3,ACCEPTED,3
+Network Reach,cpp,3,3,ACCEPTED,3
+Network Reach,java,3,3,ACCEPTED,3
+Express Delivery,python,4,4,ACCEPTED,4
+Express Delivery,cpp,4,4,ACCEPTED,4
+Express Delivery,java,4,4,ACCEPTED,4
+Dependency Check,python,4,4,ACCEPTED,YES
+Dependency Check,cpp,4,4,ACCEPTED,YES
+Dependency Check,java,4,4,ACCEPTED,YES
+Delivery Bag,python,3,3,ACCEPTED,7
+Delivery Bag,cpp,3,3,ACCEPTED,7
+Delivery Bag,java,3,3,ACCEPTED,7
+Coin Counter,python,4,4,ACCEPTED,3
+Coin Counter,cpp,4,4,ACCEPTED,3
+Coin Counter,java,4,4,ACCEPTED,3
+Unique Window,python,4,4,ACCEPTED,3
+Unique Window,cpp,4,4,ACCEPTED,3
+Unique Window,java,4,4,ACCEPTED,3
+Priority Pick,python,3,3,ACCEPTED,5
+Priority Pick,cpp,3,3,ACCEPTED,5
+Priority Pick,java,3,3,ACCEPTED,5
+Delivered Shipments,sql,2,2,ACCEPTED,"[[1, 'Ahmedabad', 120], [3, 'Ahmedabad', 80], [4, 'Surat', 150]]"
+Partner Revenue,sql,2,2,ACCEPTED,"[['Swift', 120], ['Roadway', 230], ['Northstar', 0]]"
+City Volume,sql,2,2,ACCEPTED,"[['Ahmedabad', 2], ['Surat', 2]]"
+Ranked Deliveries,sql,2,2,ACCEPTED,"[[1, 120, 2], [3, 80, 3], [4, 150, 1]]"

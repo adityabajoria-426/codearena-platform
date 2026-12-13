@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, FormEvent } from "react";
 import {
   ArrowRight,
@@ -58,6 +58,13 @@ const NAV = [
 
 export default function Arena() {
   const path = usePathname();
+  const params = useSearchParams();
+  const challenge = params.get("challenge") ?? "";
+  const resume = /^[a-z0-9-]+$/.test(challenge) ? challenge : "";
+  const language = params.get("language") ?? "";
+  const guestLanguage = ["sql", "python", "cpp", "java"].includes(language)
+    ? language
+    : "";
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [ready, setReady] = useState(false);
@@ -73,7 +80,15 @@ export default function Arena() {
       })
       .finally(() => setReady(true));
   }, []);
-  useEffect(() => setMenu(false), [path]);
+  useEffect(() => setMenu(false), [path, params]);
+  useEffect(() => {
+    if (!menu) return;
+    const close = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenu(false);
+    };
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [menu]);
   useEffect(() => {
     const expired = () => {
       setUser(null);
@@ -86,10 +101,14 @@ export default function Arena() {
     return (
       <Auth
         register={path === "/register"}
+        query={resume ? `?challenge=${resume}&language=${guestLanguage}` : ""}
         onUser={(u) => {
+          setAuthError("");
           setUser(u);
           setReady(true);
-          router.push("/");
+          router.replace(
+            resume ? `/problems/${resume}?resume=${guestLanguage}` : "/",
+          );
         }}
       />
     );
@@ -120,12 +139,15 @@ export default function Arena() {
                 ? "Operations"
                 : "Practice");
   let content: React.ReactNode;
-  if (!user && protectedPage) content = <Welcome error={authError} />;
+  if (segments.length > 2) content = <NotFound />;
+  else if (!user && protectedPage) content = <Welcome error={authError} />;
   else if (path === "/") content = <DashboardPage user={user!} />;
   else if (path === "/problems" || path === "/sql")
     content = <ProblemsPage user={user} sql={path === "/sql"} />;
   else if (segments[0] === "problems" && segments[1])
-    content = <Workspace slug={segments[1]} user={user} />;
+    content = (
+      <Workspace key={user?.id ?? "guest"} slug={segments[1]} user={user} />
+    );
   else if (path === "/contests") content = <ContestsPage />;
   else if (segments[0] === "contests" && segments[1])
     content = <ContestPage id={segments[1]} />;
@@ -143,13 +165,7 @@ export default function Arena() {
   else if (path === "/account") content = <Account user={user!} />;
   else if (path === "/notifications") content = <Notifications />;
   else if (path === "/operations") content = <Operations user={user!} />;
-  else
-    content = (
-      <div className="empty">
-        <h1>Page not found</h1>
-        <Link href="/">Back to your arena</Link>
-      </div>
-    );
+  else content = <NotFound />;
   return (
     <div className="app-shell">
       {menu && (
@@ -170,7 +186,7 @@ export default function Arena() {
           </span>
         </Link>
         <div className="nav-caption">WORKSPACE</div>
-        <nav>
+        <nav onClick={() => setMenu(false)}>
           {NAV.map((n) => (
             <Link
               key={n.href}
@@ -250,6 +266,7 @@ export default function Arena() {
                 onClick={async () => {
                   try {
                     await send("/auth/logout", {});
+                    setAuthError("");
                     setUser(null);
                     router.push("/login");
                   } catch (e) {
@@ -287,6 +304,7 @@ export default function Arena() {
             <Search size={16} />
             <input
               aria-label="Search challenges"
+              maxLength={100}
               placeholder="Find your next challenge…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
@@ -322,6 +340,15 @@ export default function Arena() {
           <span>Practice. Compete. Grow.</span>
         </footer>
       </div>
+    </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="empty">
+      <h1>Page not found</h1>
+      <Link href="/">Back to your arena</Link>
     </div>
   );
 }
@@ -397,9 +424,11 @@ function Welcome({ error }: { error: string }) {
 
 function Auth({
   register,
+  query,
   onUser,
 }: {
   register: boolean;
+  query: string;
   onUser: (u: User) => void;
 }) {
   const [error, setError] = useState("");
@@ -452,7 +481,7 @@ function Auth({
             </span>
           </div>
         </div>
-        <small>Created by Aditya Bajoria · Code Arena 4.0</small>
+        <small>Created by Aditya Bajoria · Code Arena 4.1</small>
       </div>
       <div className="auth-card">
         <span className="brand-mark">
@@ -521,7 +550,7 @@ function Auth({
         </form>
         <p className="auth-switch">
           {register ? "Already have an account?" : "New to Code Arena?"}{" "}
-          <Link href={register ? "/login" : "/register"}>
+          <Link href={(register ? "/login" : "/register") + query}>
             {register ? "Sign in" : "Create an account"}
           </Link>
         </p>

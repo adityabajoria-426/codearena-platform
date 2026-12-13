@@ -1,24 +1,6 @@
-import { test, expect, Page } from "@playwright/test";
+import { login, setCode } from "./helpers";
+import { test, expect } from "@playwright/test";
 const stamp = Date.now().toString();
-async function login(page: Page, email = "student@codearena.local") {
-  await page.goto("/login");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("ArenaDemo!2026");
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await page.waitForURL("http://localhost:3000/");
-  await expect(
-    page.getByRole("heading", { name: /Welcome back/ }),
-  ).toBeVisible();
-}
-async function setCode(page: Page, source: string) {
-  const editor = page.locator(".monaco-editor textarea").first();
-  await expect(editor).toBeAttached();
-  await page.locator(".monaco-editor .view-lines").first().click();
-  await page.keyboard.press("ControlOrMeta+A");
-  await page.keyboard.insertText(source);
-  await expect(page.locator(".editor-actions")).toContainText("Draft saved");
-}
-
 test("student signs in, searches, evaluates SQL, reopens saved code, and keeps a draft", async ({
   page,
 }) => {
@@ -133,13 +115,24 @@ test("contest enrollment and SQL submission update live standings", async ({
   await expect(
     page.getByRole("heading", { name: "Campus SQL Sprint", level: 1 }),
   ).toBeVisible();
+  const challenge = page.getByRole("link", {
+    name: "Solve Delivered Shipments",
+  });
+  await expect(challenge).toHaveAttribute(
+    "href",
+    "/problems/delivered-shipments",
+  );
   await page.getByRole("button", { name: "Join contest" }).click();
   await expect(page.getByText("You are registered")).toBeVisible();
+  await expect(challenge).toHaveAttribute("href", /\?contest=/);
   const url = page.url();
   await page
     .getByRole("link", { name: "Delivered Shipments", exact: false })
     .first()
     .click();
+  await page.getByRole("button", { name: "Hints" }).click();
+  await expect(page.locator(".statement .error")).toContainText("live contest");
+  await page.getByRole("button", { name: "Description" }).click();
   await setCode(
     page,
     "SELECT id, city, amount FROM shipments WHERE status = 'delivered' ORDER BY id;",
@@ -410,4 +403,156 @@ test("account security revokes other sessions and result notifications survive l
     "SELECT id, city, amount",
   );
   await other.close();
+});
+
+test("SQL feedback survives a dropped verdict request and preserves newer work", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/problems/delivered-shipments");
+  await setCode(page, "SELECT id, city, amount FROM shipments ORDER BY id;");
+  await page.route("**/api/submissions/*", (route) => route.abort(), {
+    times: 1,
+  });
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await expect(page).toHaveURL(/submission=/);
+  await page.getByRole("button", { name: "Check again" }).click();
+  await expect(page.locator(".result-heading .tag")).toHaveText(
+    "Wrong answer",
+    { timeout: 15000 },
+  );
+  await expect(page.getByText(/First difference at row 2/)).toBeVisible();
+  await expect(
+    page.getByRole("table", { name: "Your output" }).locator("tbody tr"),
+  ).toHaveCount(5);
+  await expect(
+    page.getByRole("table", { name: "Expected output" }).locator("tbody tr"),
+  ).toHaveCount(3);
+  await setCode(page, "SELECT 123456;");
+  await page.getByRole("link", { name: "View saved attempt" }).click();
+  await page.getByRole("link", { name: "Reopen in editor" }).click();
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "123456",
+  );
+  await page.reload();
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "123456",
+  );
+  await expect(page.locator(".result-heading .tag")).toHaveText("Wrong answer");
+  const load = page.getByRole("button", { name: "Load saved code" });
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await load.click();
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "123456",
+  );
+  page.once("dialog", (dialog) => dialog.accept());
+  await load.click();
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "shipments",
+  );
+  await expect(load).toHaveCount(0);
+  await page.setViewportSize({ width: 360, height: 820 });
+  await expect(
+    page.getByRole("table", { name: "Expected output" }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+});
+
+test("guest signs in to the same SQL problem and chooses to use their draft", async ({
+  page,
+}) => {
+  await page.goto("/problems/delivered-shipments");
+  await setCode(page, "SELECT 314159;");
+  await page.getByRole("button", { name: "Run samples" }).click();
+  await page.getByLabel("Email address").fill("student@codearena.local");
+  await page.getByLabel("Password", { exact: true }).fill("ArenaDemo!2026");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/problems\/delivered-shipments/);
+  await page.getByRole("button", { name: "Use guest draft" }).click();
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "314159",
+  );
+  await page.reload();
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "314159",
+  );
+});
+
+test("a disabled judge leaves independent language drafts editable without sending jobs", async ({
+  page,
+}) => {
+  await login(page);
+  test.skip(
+    process.env.CODEARENA_LOCAL_JUDGE === "1",
+    "Run without --local-judge to test offline mode",
+  );
+  let posted = false;
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().endsWith("/api/submissions"))
+      posted = true;
+  });
+  await page.goto("/problems/array-total");
+  await expect(
+    page.getByRole("button", { name: "Run samples" }),
+  ).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Submit" })).toBeDisabled();
+  await setCode(page, "# pythonDraft");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  const language = page.getByLabel("Programming language");
+  await language.selectOption("cpp");
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "include",
+  );
+  await setCode(page, "// cppDraft");
+  await language.selectOption("python");
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "pythonDraft",
+  );
+  await language.selectOption("cpp");
+  await expect(page.locator(".monaco-editor .view-lines")).toContainText(
+    "cppDraft",
+  );
+  expect(posted).toBe(false);
+});
+
+test("topic search, saved filter and pagination persist across reloads", async ({
+  page,
+}) => {
+  await login(page);
+  await page.goto("/problems/delivered-shipments");
+  const save = page.getByRole("button", {
+    name: "Save challenge",
+    exact: true,
+  });
+  const saved = page.getByRole("button", { name: "Remove saved challenge" });
+  await save.click();
+  await expect(saved).toBeVisible();
+  await page.goto("/problems");
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await page.reload();
+  await expect(page.getByText(/Showing 16/)).toBeVisible();
+  await page.getByLabel("Search problem catalog").fill("filtering");
+  await expect(page).toHaveURL(/q=filtering/);
+  await page.getByLabel("Progress", { exact: true }).selectOption("saved");
+  await page.getByLabel("Difficulty", { exact: true }).selectOption("Easy");
+  await expect(page.locator(".catalog-count")).toHaveText("1 challenge");
+  await page.reload();
+  await expect(page.getByLabel("Progress", { exact: true })).toHaveValue(
+    "saved",
+  );
+  await expect(page.getByLabel("Search problem catalog")).toHaveValue(
+    "filtering",
+  );
+  await page.setViewportSize({ width: 360, height: 820 });
+  await expect(page.locator(".problem-table tbody")).toContainText(
+    "Delivered Shipments",
+  );
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(360);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.locator(".catalog-count")).toHaveText("24 challenges");
 });

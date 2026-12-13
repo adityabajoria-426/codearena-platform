@@ -123,10 +123,12 @@ def maintenance(factory=SessionLocal):
         db.commit()
 
 
-def main():
+def main(adapter=None):
     """Development worker: same real evaluators, one process, no Redis required."""
     if settings.environment == "production":
         raise SystemExit("Use Celery worker and beat in production")
+    if settings.local_judge and adapter is None:
+        raise SystemExit("Start the local judge with scripts/dev.py --local-judge")
     event("local_worker_ready")
     next_cleanup = 0
     try:
@@ -139,7 +141,7 @@ def main():
                     select(Submission.id).where(eligible()).order_by(Submission.created_at).limit(10)
                 ).all()
             for sid in ids:
-                process_submission(sid)
+                process_submission(sid, adapter=adapter)
             time.sleep(1)
     except KeyboardInterrupt:
         return

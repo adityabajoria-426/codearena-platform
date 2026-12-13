@@ -6,7 +6,7 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 from app.db import Base, get_db
 from app.main import app
-from app import main
+from app import submissions
 from app.config import settings
 from app.seed import seed_catalog
 from app.models import User
@@ -40,7 +40,7 @@ def env(monkeypatch):
     monkeypatch.setattr(settings, "judge0_url", "https://judge.test")
     monkeypatch.setattr(settings, "openai_api_key", "")
     monkeypatch.setattr(settings, "ai_model", "")
-    monkeypatch.setattr(main, "enqueue", lambda sid: None)
+    monkeypatch.setattr(submissions, "enqueue", lambda sid: None)
     with factory() as db:
         seed_catalog(db)
         for handle, role in [
