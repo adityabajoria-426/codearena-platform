@@ -54,6 +54,8 @@ jobs:
       - run: pip install -r services/api/requirements-dev.txt
       - run: npm ci
         working-directory: apps/web
+      - run: npm test
+        working-directory: apps/web
       - run: npm run build
         working-directory: apps/web
       - run: npm run typecheck
@@ -61,6 +63,8 @@ jobs:
       - run: npx playwright install --with-deps chromium
         working-directory: apps/web
       - run: python scripts/e2e.py
+      - name: Run Python, C++, Java and SQL through the browser
+        run: python scripts/e2e.py --local-judge execution.spec.ts
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

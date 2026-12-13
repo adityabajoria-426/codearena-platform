@@ -1,6 +1,10 @@
 # Security model
 
-The application does not evaluate submitted Python, C++, or Java inside the API or worker host. It calls an operator-provided Judge0 endpoint with networking disabled and CPU, wall-clock, memory, process, and output-file limits. These request options must also be enforced and supported by the chosen execution service. Run that service on separate, patched infrastructure with no application credentials or access to the application network.
+In production, the worker sends Python, C++ and Java programs to an operator-provided Judge0 endpoint with networking disabled and CPU, wall-clock, memory, process, and output-file limits. These request options must also be enforced and supported by the chosen execution service. Run that service on separate, patched infrastructure with no application credentials or access to the application network.
+
+For trusted, single-user development, `scripts/dev.py --local-judge` runs a separate development worker with access to the local Docker daemon. Each test uses a disposable non-root Linux container with a read-only filesystem, writable temporary storage, no bind mounts, dropped capabilities and networking disabled. The launcher requests cgroup limits and the runner adds process limits and timeouts. Cgroup support depends on the host. The JVM has separate heap and virtual memory limits. Resource accounting and compiler versions can differ from production Judge0.
+
+Containers share the host kernel. Keep this development mode private. Never expose the Docker socket to the application containers, mount project or credential directories into runners, or use this mode to process untrusted submissions on a shared service. Standard development mode keeps these languages disabled unless Judge0 is configured.
 
 SQL exercises use a fresh in-memory SQLite database containing only a small exercise fixture. The authorizer permits SELECT, reads, recursion, and an explicit function allowlist. It denies writes, ATTACH, PRAGMA, extension loading, and unrestricted functions. Instruction/time, query-length, result-row, expression-depth, and field-size budgets bound execution. No application database connection is provided to this evaluator.
 

@@ -8,7 +8,6 @@ from .db import get_db
 from .security import current_user
 from .services import dashboard
 from .boundaries import Boundaries
-from .worker import enqueue
 from .account import router as account_router
 from .learning import router as learning_router
 from .coaching import router as coaching_router
@@ -53,9 +52,9 @@ def health(db=Depends(get_db)):
         "status": "ok",
         "version": "4.1.0",
         "ai_configured": bool(settings.openai_api_key and settings.ai_model),
-        "judge_configured": bool(settings.judge0_url),
+        "judge_configured": settings.judge_configured,
         "sql_available": True,
-        "languages": ["sql"] + (list(settings.language_ids) if settings.judge0_url else []),
+        "languages": ["sql"] + (list(settings.language_ids) if settings.judge_configured else []),
     }
 
 

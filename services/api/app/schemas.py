@@ -37,6 +37,8 @@ class SubmitInput(StrictModel):
 
     @model_validator(mode="after")
     def one_context(self):
+        if not self.source.strip() or "\x00" in self.source:
+            raise ValueError("Enter non-empty source code without null characters")
         if sum(bool(v) for v in (self.contest_id, self.assignment_id, self.assessment_attempt_id)) > 1:
             raise ValueError("Choose only one contest, assignment, or assessment context")
         return self

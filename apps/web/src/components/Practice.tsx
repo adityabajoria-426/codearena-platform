@@ -23,6 +23,7 @@ import {
   User,
   Problem,
   Submission,
+  TestResult,
   date,
   verdictLabel,
 } from "@/lib/api";
@@ -291,6 +292,17 @@ function Heatmap({ activity }: { activity: Record<string, number> }) {
   );
 }
 
+function updateCatalog(filters: Record<string, string>, page = 1) {
+  const url = new URL(window.location.href);
+  for (const [name, value] of Object.entries(filters)) {
+    if (value) url.searchParams.set(name, value);
+    else url.searchParams.delete(name);
+  }
+  if (page === 1) url.searchParams.delete("page");
+  else url.searchParams.set("page", String(page));
+  window.history.replaceState(null, "", url);
+}
+
 export function ProblemsPage({
   user,
   sql,
@@ -299,23 +311,38 @@ export function ProblemsPage({
   sql: boolean;
 }) {
   const params = useSearchParams();
-  const [search, setSearch] = useState(params.get("q") || "");
-  const [query, setQuery] = useState(search);
-  const [difficulty, setDifficulty] = useState("");
-  const [offset, setOffset] = useState(0);
+  const query = (params.get("q") ?? "").slice(0, 100);
+  const [search, setSearch] = useState(query);
+  const difficulty =
+    ["Easy", "Medium", "Hard"].find((d) => d === params.get("difficulty")) ??
+    "";
+  const filter = user
+    ? (["solved", "unsolved", "saved"].find(
+        (f) => f === params.get("progress"),
+      ) ?? "")
+    : "";
+  const pageNumber = Number(params.get("page"));
+  const page =
+    Number.isInteger(pageNumber) && pageNumber > 0 && pageNumber < 1000000
+      ? pageNumber
+      : 1;
+  const offset = (page - 1) * 15;
+  useEffect(() => setSearch(query), [query]);
   useEffect(() => {
-    setSearch(params.get("q") || "");
-  }, [params]);
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setQuery(search);
-      setOffset(0);
-    }, 250);
+    if (search === query) return;
+    const t = setTimeout(() => updateCatalog({ q: search }), 250);
     return () => clearTimeout(t);
-  }, [search]);
-  const { data, error } = useResource<{ items: Problem[]; total: number }>(
-    `/problems?q=${encodeURIComponent(query)}&difficulty=${difficulty}&kind=${sql ? "sql" : ""}&offset=${offset}&limit=15`,
+  }, [search, query]);
+  const { data, error, reload } = useResource<{
+    items: Problem[];
+    total: number;
+  }>(
+    `/problems?q=${encodeURIComponent(query)}&difficulty=${difficulty}&kind=${sql ? "sql" : ""}&progress=${filter || "all"}&offset=${offset}&limit=15`,
   );
+  useEffect(() => {
+    if (data && page > 1 && !data.items.length)
+      updateCatalog({}, Math.max(1, Math.ceil(data.total / 15)));
+  }, [data, page]);
   const { data: progress } = useResource<Dashboard>(user ? "/dashboard" : null);
   return (
     <>
@@ -327,7 +354,7 @@ export function ProblemsPage({
       >
         {sql
           ? "Real schemas. Multiple datasets. One query at a time."
-          : "A growing collection of challenges, from first principles to deeper thinking."}
+          : "Search by name or topic, then pick a difficulty to practice."}
       </Heading>
       {sql && (
         <div className="sql-banner">
@@ -339,7 +366,7 @@ export function ProblemsPage({
               aggregation, and window functions with SQLite.
             </p>
           </div>
-          <Tag kind="live">4 challenges</Tag>
+          <Tag kind="live">SQLite</Tag>
         </div>
       )}
       <div className="catalog-toolbar">
@@ -348,38 +375,73 @@ export function ProblemsPage({
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search challenges by name…"
+            maxLength={100}
+            placeholder="Search by name or topic…"
             aria-label="Search problem catalog"
           />
         </div>
         <select
           aria-label="Difficulty"
           value={difficulty}
-          onChange={(e) => {
-            setDifficulty(e.target.value);
-            setOffset(0);
-          }}
+          onChange={(e) => updateCatalog({ difficulty: e.target.value })}
         >
           <option value="">All difficulties</option>
           {["Easy", "Medium", "Hard"].map((d) => (
             <option key={d}>{d}</option>
           ))}
         </select>
-        <div className="catalog-count">{data?.total ?? "…"} challenges</div>
+        {user && (
+          <select
+            aria-label="Progress"
+            value={filter}
+            onChange={(e) => updateCatalog({ progress: e.target.value })}
+          >
+            <option value="">All progress</option>
+            <option value="unsolved">Unsolved</option>
+            <option value="solved">Solved</option>
+            <option value="saved">Saved</option>
+          </select>
+        )}
+        {(search || difficulty || filter) && (
+          <button
+            className="icon-link"
+            onClick={() => {
+              setSearch("");
+              updateCatalog({ q: "", progress: "", difficulty: "" });
+            }}
+          >
+            Clear filters
+          </button>
+        )}
+        <div className="catalog-count" aria-live="polite">
+          {data?.total ?? "…"} {data?.total === 1 ? "challenge" : "challenges"}
+        </div>
       </div>
       <ErrorBox error={error} />
       <section className="panel catalog-panel">
-        {!data ? (
+        {error ? (
+          <Empty>
+            <button className="button small" onClick={reload}>
+              Retry loading challenges
+            </button>
+          </Empty>
+        ) : !data ? (
           <Spinner />
         ) : data.items.length ? (
-          <ProblemRows problems={data.items} solved={progress?.solved_ids} />
+          <ProblemRows
+            problems={data.items}
+            solved={progress?.solved_ids}
+            catalog
+          />
         ) : (
           <Empty>
-            No challenges match this search. Try another name or difficulty.
+            {filter === "saved" && !difficulty && !search
+              ? "No saved challenges here yet. Use Save in a challenge to bookmark it."
+              : "No challenges match these filters. Try another topic or difficulty."}
           </Empty>
         )}
       </section>
-      {data && (
+      {data && data.total > 15 && (
         <div className="pagination">
           <span>
             Showing {data.total ? offset + 1 : 0}–
@@ -389,7 +451,7 @@ export function ProblemsPage({
             <button
               className="button small"
               disabled={!offset}
-              onClick={() => setOffset((n) => n - 15)}
+              onClick={() => updateCatalog({}, page - 1)}
             >
               <ChevronLeft size={15} />
               Previous
@@ -397,7 +459,7 @@ export function ProblemsPage({
             <button
               className="button small"
               disabled={offset + 15 >= data.total}
-              onClick={() => setOffset((n) => n + 15)}
+              onClick={() => updateCatalog({}, page + 1)}
             >
               Next
               <ChevronRight size={15} />
@@ -421,7 +483,7 @@ export function HistoryPage() {
       </Heading>
       <ErrorBox error={error} />
       <section className="panel">
-        {data ? <SubmissionRows items={data.items} /> : <Spinner />}
+        {data ? <SubmissionRows items={data.items} /> : !error && <Spinner />}
       </section>
       {data && (
         <div className="pagination">
@@ -455,6 +517,7 @@ export function SubmissionPage({ id }: { id: string }) {
     reload,
   } = useResource<Submission>("/submissions/" + id);
   const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState("");
   useEffect(() => {
     if (!s || !["QUEUED", "RUNNING"].includes(s.verdict)) return;
     const t = setInterval(reload, 1500);
@@ -476,12 +539,11 @@ export function SubmissionPage({ id }: { id: string }) {
                     s.problem_slug +
                     "?submission=" +
                     s.id +
-                    (s.assessment_attempt_id
-                      ? "&attempt=" +
-                        s.assessment_attempt_id +
-                        "&assessment=" +
-                        s.assessment_id
-                      : "")
+                    (s.contest_id
+                      ? "&contest=" + encodeURIComponent(s.contest_id)
+                      : s.assignment_id
+                        ? "&assignment=" + encodeURIComponent(s.assignment_id)
+                        : "")
               }
             >
               {s.assessment_id ? "Back to assessment" : "Reopen in editor"}{" "}
@@ -504,24 +566,37 @@ export function SubmissionPage({ id }: { id: string }) {
               {s.earned_points} / {s.max_points} points
             </strong>
           </div>
-          <ResultPanel submission={s} />
+          <ResultPanel submission={s} showLink={false} />
           <section className="panel source-panel">
             <div className="panel-title">
               <h2>Submitted code</h2>
               <button
                 className="button small"
                 onClick={async () => {
-                  await navigator.clipboard.writeText(s.source || "");
-                  setCopied(true);
+                  try {
+                    await navigator.clipboard.writeText(s.source || "");
+                    setCopied(true);
+                    setCopyError("");
+                  } catch {
+                    setCopied(false);
+                    setCopyError(
+                      "Clipboard access is unavailable. Select the code below and copy it manually.",
+                    );
+                  }
                 }}
               >
                 {copied ? <Check size={14} /> : <Copy size={14} />}{" "}
                 {copied ? "Copied" : "Copy"}
               </button>
             </div>
+            <ErrorBox error={copyError} />
             <pre>{s.source}</pre>
           </section>
         </>
+      ) : error ? (
+        <button className="button small" onClick={reload}>
+          Try again
+        </button>
       ) : (
         <Spinner />
       )}
@@ -529,10 +604,18 @@ export function SubmissionPage({ id }: { id: string }) {
   );
 }
 
+const printExamples: Record<string, string> = {
+  python: "print(answer)",
+  cpp: "std::cout << answer;",
+  java: "System.out.println(answer);",
+};
+
 export function ResultPanel({
   submission: s,
+  showLink = true,
 }: {
   submission: Submission | null;
+  showLink?: boolean;
 }) {
   if (!s)
     return (
@@ -545,64 +628,69 @@ export function ResultPanel({
       </div>
     );
   const waiting = ["QUEUED", "RUNNING"].includes(s.verdict);
+  const tests = s.results?.filter((r) => r.index) ?? [];
+  const passed = tests.filter((r) => r.verdict === "ACCEPTED").length;
   return (
     <div className="results" aria-live="polite">
       <div className="result-heading">
         <Tag kind={s.verdict}>{verdictLabel(s.verdict)}</Tag>
+        {!waiting && tests.length > 0 && (
+          <strong>
+            {passed}/{tests.length} passed
+          </strong>
+        )}
         <span>
           {s.mode === "run"
             ? "Sample run · no points awarded"
             : s.earned_points + " points"}
         </span>
-        <Link href={"/submissions/" + s.id}>
-          View saved attempt <ArrowRight size={13} />
-        </Link>
+        {showLink && (
+          <Link href={"/submissions/" + s.id}>
+            View saved attempt <ArrowRight size={13} />
+          </Link>
+        )}
       </div>
       {waiting ? (
         <Spinner />
       ) : (
         <div className="test-results">
           {s.results?.map((r, i) => (
-            <details key={i} open={i === 0 && r.sample}>
+            <details
+              key={i}
+              open={
+                !!r.message ||
+                (r.sample && r === tests.find((test) => test.sample))
+              }
+            >
               <summary>
                 <span className={r.verdict === "ACCEPTED" ? "green" : "orange"}>
                   {r.verdict === "ACCEPTED" ? "✓" : "·"}
                 </span>
                 <strong>{r.index ? `Test ${r.index}` : "Evaluation"}</strong>
-                <span>{r.sample ? "Sample" : "Hidden"}</span>
+                {r.index && <span>{r.sample ? "Sample" : "Hidden"}</span>}
                 <Tag kind={r.verdict}>{verdictLabel(r.verdict)}</Tag>
-                <small>{r.runtime_ms ?? 0} ms</small>
+                {r.runtime_ms !== undefined && <small>{r.runtime_ms} ms</small>}
               </summary>
               {r.message && <p>{r.message}</p>}
               {r.sample ? (
                 <div className="test-output">
                   {r.error && <pre className="error">{r.error}</pre>}
-                  {r.rows ? (
-                    <div className="table-scroll">
-                      <table>
-                        <thead>
-                          <tr>
-                            {r.columns?.map((c) => (
-                              <th key={c}>{c}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {r.rows.map((row, j) => (
-                            <tr key={j}>
-                              {row.map((value, k) => (
-                                <td key={k}>{String(value ?? "NULL")}</td>
-                              ))}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                  {Array.isArray(r.expected) ? (
+                    <SqlOutput test={r} expected={r.expected} />
                   ) : (
                     <>
                       <label>
                         Your output<pre>{r.stdout || "(empty output)"}</pre>
                       </label>
+                      {r.verdict === "WRONG_ANSWER" &&
+                        !r.stdout?.trim() &&
+                        printExamples[s.language] && (
+                          <p className="sql-feedback">
+                            Your program printed no answer. Write the result to
+                            standard output, for example{" "}
+                            <code>{printExamples[s.language]}</code>
+                          </p>
+                        )}
                       <label>
                         Expected
                         <pre>
@@ -615,9 +703,11 @@ export function ResultPanel({
                   )}
                 </div>
               ) : (
-                <p className="muted">
-                  Hidden test inputs and outputs are kept private.
-                </p>
+                r.index && (
+                  <p className="muted">
+                    Hidden test inputs and outputs are kept private.
+                  </p>
+                )
               )}
             </details>
           ))}
@@ -627,3 +717,87 @@ export function ResultPanel({
   );
 }
 const TerminalIcon = () => <Code2 size={25} className="muted" />;
+
+function SqlOutput({
+  test,
+  expected,
+}: {
+  test: TestResult;
+  expected: unknown[][];
+}) {
+  const { rows, columns = [], expected_columns: headers, ordered } = test;
+  const correct = test.verdict === "ACCEPTED";
+  const mismatch =
+    rows && !correct && ordered
+      ? rows.findIndex(
+          (row, i) =>
+            !expected[i] ||
+            row.length !== expected[i].length ||
+            row.some((value, j) => value !== expected[i][j]),
+        )
+      : -1;
+
+  function table(label: string, values: unknown[][], names: string[]) {
+    return (
+      <div className="sql-output">
+        <h4>
+          {label}{" "}
+          <span>
+            {values.length} {values.length === 1 ? "row" : "rows"}
+          </span>
+        </h4>
+        {values.length ? (
+          <div className="table-scroll">
+            <table aria-label={label}>
+              <thead>
+                <tr>
+                  {names.map((name, i) => (
+                    <th key={i}>{name}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {values.map((row, i) => (
+                  <tr key={i} className={i === mismatch ? "mismatch" : ""}>
+                    {row.map((value, j) => (
+                      <td key={j}>
+                        {value === null ? <em>NULL</em> : String(value)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <p>The query returned no rows.</p>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <>
+      {rows && !correct && (
+        <p className="sql-feedback">
+          {headers && columns.length !== headers.length
+            ? `Expected ${headers.length} columns. Your query returned ${columns.length}.`
+            : mismatch >= 0 && mismatch < expected.length
+              ? `First difference at row ${mismatch + 1}. Check the values and row order.`
+              : rows.length !== expected.length
+                ? `Expected ${expected.length} rows. Your query returned ${rows.length}.`
+                : "Check the values and column order."}
+        </p>
+      )}
+      <div className="sql-comparison">
+        {rows && table("Your output", rows, columns)}
+        {!correct &&
+          table(
+            "Expected output",
+            expected,
+            headers ?? expected[0]?.map((_, i) => "Column " + (i + 1)) ?? [],
+          )}
+      </div>
+    </>
+  );
+}

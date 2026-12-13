@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 import urllib.request
+from docker_judge import worker_command
 
 ROOT = Path(__file__).resolve().parents[1]
 API = ROOT / "services" / "api"
@@ -28,6 +29,11 @@ def main():
         help="Install dependencies, migrate, and create local demo accounts",
     )
     parser.add_argument("--setup-only", action="store_true")
+    parser.add_argument(
+        "--local-judge",
+        action="store_true",
+        help="Run trusted practice code in disposable Docker containers",
+    )
     args = parser.parse_args()
     if sys.version_info < (3, 12):
         raise SystemExit("Install Python 3.12 or later first.")
@@ -45,6 +51,8 @@ def main():
     env.setdefault("WEB_ORIGIN", "http://localhost:3000")
     env.setdefault("COOKIE_SECURE", "false")
     env["QUEUE_MODE"] = "local"
+    api_port = int(env.get("CODEARENA_API_PORT", "8000"))
+    env["API_INTERNAL_URL"] = f"http://127.0.0.1:{api_port}"
     env["NEXT_TELEMETRY_DISABLED"] = "1"
     if env["ENVIRONMENT"] != "development":
         raise SystemExit(
@@ -63,6 +71,7 @@ def main():
         return
     if not PYTHON.exists() or not (WEB / "node_modules").exists():
         raise SystemExit("Run python scripts/dev.py --setup first.")
+    worker = worker_command(env, PYTHON, args.local_judge)
     children = []
     try:
         # API is loopback-only in local mode. Next proxies same-origin requests to it.
@@ -77,7 +86,7 @@ def main():
                     "--host",
                     "127.0.0.1",
                     "--port",
-                    "8000",
+                    str(api_port),
                 ],
                 cwd=API,
                 env=env,
@@ -85,7 +94,9 @@ def main():
         )
         for _ in range(40):
             try:
-                urllib.request.urlopen("http://127.0.0.1:8000/api/health", timeout=1)
+                urllib.request.urlopen(
+                    env["API_INTERNAL_URL"] + "/api/health", timeout=1
+                )
                 break
             except Exception:
                 if children[0].poll() is not None:
@@ -93,9 +104,7 @@ def main():
                 time.sleep(0.25)
         else:
             raise RuntimeError("API did not become ready.")
-        children.append(
-            subprocess.Popen([str(PYTHON), "-m", "app.worker"], cwd=API, env=env)
-        )
+        children.append(subprocess.Popen(worker, cwd=API, env=env))
         children.append(subprocess.Popen([npm, "run", "dev"], cwd=WEB, env=env))
         print(
             "\nOpen http://localhost:3000\nDemo: student@codearena.local / ArenaDemo!2026\nPress Ctrl+C to stop all services.\n",

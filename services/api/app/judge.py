@@ -2,6 +2,7 @@
 
 import base64
 from collections import Counter
+import math
 import sqlite3
 import time
 import httpx
@@ -21,7 +22,12 @@ def encode(text):
 
 
 def decode(text):
-    return base64.b64decode(text or "").decode(errors="replace")[:16000]
+    return base64.b64decode(text or "").decode(errors="replace")
+
+
+def preview(text):
+    # Compare the full output first. Bound only the text saved for display.
+    return text[:16000].replace("\x00", "\ufffd") + ("\n… (truncated)" if len(text) > 16000 else "")
 
 
 class Judge0:
@@ -85,8 +91,8 @@ class Judge0:
                 raise JudgeUnavailable("Execution service could not evaluate the program")
             return {
                 "verdict": verdict,
-                "stdout": output,
-                "error": error,
+                "stdout": preview(output),
+                "error": preview(error),
                 "runtime_ms": round(float(result.get("time") or 0) * 1000),
                 "memory_kb": result.get("memory") or 0,
             }
@@ -159,10 +165,26 @@ def sql_case(query, case):
         db.set_progress_handler(budget, 1000)
         db.set_authorizer(authorize)
         cur = db.execute(query)
-        rows = [list(r) for r in cur.fetchmany(501)]
+        if not cur.description:
+            raise sqlite3.DataError("Write a SELECT query that returns columns.")
         columns = [d[0] for d in cur.description or []]
-        if len(rows) > 500:
-            return {"verdict": "RUNTIME_ERROR", "error": "Result exceeds 500 rows", "runtime_ms": 0, "memory_kb": 0}
+        rows = []
+        # Check each row before retaining it. SQLite permits binary and infinite
+        # values that cannot be stored or served as JSON by the worker and API.
+        text_size = sum(map(len, columns))
+        for row in cur:
+            if len(rows) >= 500:
+                raise sqlite3.DataError("Result exceeds 500 rows")
+            for value in row:
+                if isinstance(value, bytes) or (isinstance(value, str) and "\x00" in value):
+                    raise sqlite3.DataError("Return text or numbers instead of binary data.")
+                if isinstance(value, float) and not math.isfinite(value):
+                    raise sqlite3.DataError("Result contains a non-finite number.")
+                if isinstance(value, str):
+                    text_size += len(value)
+            if text_size > 100000:
+                raise sqlite3.DataError("Result exceeds 100,000 characters of text.")
+            rows.append(list(row))
         expected = case["expected"]
         correct = (
             rows == expected if case.get("ordered") else Counter(map(tuple, rows)) == Counter(map(tuple, expected))
@@ -209,6 +231,9 @@ def evaluate(submission, version, adapter=None):
                     if key in output:
                         safe[key] = output[key]
                 safe["expected"] = case["expected"]
+                if submission.language == "sql":
+                    safe["expected_columns"] = case["columns"]
+                    safe["ordered"] = bool(case.get("ordered"))
             results.append(safe)
         verdict = next((r["verdict"] for r in results if r["verdict"] != "ACCEPTED"), "ACCEPTED")
         return verdict, results

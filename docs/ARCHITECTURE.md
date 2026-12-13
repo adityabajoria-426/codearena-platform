@@ -1,6 +1,6 @@
 # Architecture
 
-Code Arena is a modular Python backend plus a Next.js client and a separate judging process. PostgreSQL is the deployment database. SQLite is an intentionally simple local development option. The application never shells out to execute submitted programs.
+Code Arena is a modular Python backend plus a Next.js client and a separate judging process. PostgreSQL is the deployment database. SQLite is an intentionally simple local development option. The API never executes submitted programs. The production worker uses Judge0. The optional development worker launches Docker with fixed arguments and passes source and input over standard input to a fresh container for each case. See [local setup](../readme.md#run-all-four-languages-locally).
 
 ```mermaid
 flowchart TD

@@ -1,8 +1,10 @@
 import json
+from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from sqlalchemy import select, func, cast, String
+from sqlalchemy.exc import IntegrityError
 from .db import get_db, utcnow
-from .models import Problem, ProblemVersion, Contest, Assignment, AuditEvent
+from .models import Problem, ProblemVersion, Contest, Assignment, AuditEvent, Bookmark
 from .security import current_user, optional_user, author, limiter
 from .schemas import ProblemInput
 from .services import (
@@ -10,6 +12,7 @@ from .services import (
     problem_detail,
     version_for,
     ensure_hints_allowed,
+    solved_problem_ids,
 )
 from .cache import catalog_cache
 from .assessments import attempt_context
@@ -25,26 +28,40 @@ def problems(
     difficulty: str = "",
     kind: str = "",
     topic: str = Query("", max_length=40),
+    progress: Literal["all", "solved", "unsolved", "saved"] = "all",
     offset: int = Query(0, ge=0),
     limit: int = Query(30, ge=1, le=100),
     db=Depends(get_db),
 ):
     limiter.check(f"catalog:{request.client.host}", 120)
+    user = current_user(request, db) if progress != "all" else None
+    q = q.strip()
 
     def load():
         stmt = select(Problem).where(Problem.visibility == "public")
         if q:
-            stmt = stmt.where(Problem.title.ilike("%" + q.replace("%", "").replace("_", "") + "%"))
+            stmt = stmt.where(
+                Problem.title.icontains(q, autoescape=True) | cast(Problem.topics, String).icontains(q, autoescape=True)
+            )
         if difficulty:
             stmt = stmt.where(Problem.difficulty == difficulty)
         if kind:
             stmt = stmt.where(Problem.kind == kind)
         if topic:
             stmt = stmt.where(cast(Problem.topics, String).contains(json.dumps(topic), autoescape=True))
+        if progress == "saved":
+            stmt = stmt.where(Problem.id.in_(select(Bookmark.problem_id).where(Bookmark.user_id == user.id)))
+        elif progress in ("solved", "unsolved"):
+            solved = Problem.id.in_(solved_problem_ids(user))
+            stmt = stmt.where(solved if progress == "solved" else ~solved)
         total = db.scalar(select(func.count()).select_from(stmt.subquery()))
         items = db.scalars(stmt.order_by(Problem.id).offset(offset).limit(limit)).all()
         return {"items": [problem_dict(p) for p in items], "total": total}
 
+    # Never read or populate the shared catalog cache with a student's progress.
+    if user:
+        response.headers["X-Catalog-Cache"] = "bypass"
+        return load()
     result, cache_status = catalog_cache.get_or_load([q, difficulty, kind, topic, offset, limit], load)
     response.headers["X-Catalog-Cache"] = cache_status
     return result
@@ -64,6 +81,7 @@ def problem(slug: str, attempt: str | None = None, user=Depends(optional_user), 
             raise HTTPException(404, "This assessment does not contain this problem")
         result = problem_detail(db, p, db.get(ProblemVersion, snapshot["version_id"]))
         result.update(snapshot)
+        result["assessment_id"] = a.id
         return result
     if p.visibility != "public" and (not user or (user.role != "admin" and p.author_id != user.id)):
         raise HTTPException(404, "Problem not found")
@@ -113,8 +131,10 @@ def create_problem(data: ProblemInput, user=Depends(author), db=Depends(get_db))
         )
         db.add(AuditEvent(actor_id=user.id, action="problem.create", target=str(p.id)))
         db.commit()
-    except Exception:
+    except IntegrityError:
         db.rollback()
+        if db.scalar(select(Problem.id).where(Problem.slug == data.slug)) is None:
+            raise
         raise HTTPException(409, "This problem slug is already in use")
     catalog_cache.invalidate()
     return problem_dict(p)
@@ -154,4 +174,3 @@ def revise_problem(pid: int, data: ProblemInput, user=Depends(author), db=Depend
     db.commit()
     catalog_cache.invalidate()
     return problem_dict(p)
-

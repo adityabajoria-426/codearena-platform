@@ -39,6 +39,7 @@ python -m pytest
 python -m ruff check . --select F,E9
 python -m alembic check
 cd ../../apps/web
+npm test
 npm run build
 npm run typecheck
 npx playwright install chromium
@@ -46,6 +47,6 @@ cd ../..
 python scripts/e2e.py
 ```
 
-The browser harness needs ports 3000/8000 free and creates its own temporary database. Documentation-only changes need link/image checks; simple copy changes do not require new backend tests. For behavior changes, add a meaningful regression check and run the affected suite. CI provides the full repository gate, including PostgreSQL and container checks.
+The browser harness uses ports 3000 and 8000 and creates its own temporary database. To change the API port, set `CODEARENA_API_PORT` in the shell before both the web build and the browser tests. Put Vitest cases in `tests/unit/*.test.ts(x)` and Playwright journeys in `tests/*.spec.ts`. For behavior changes, add a regression check and run the affected suite. CI also checks PostgreSQL and containers.
 
 Never commit `.env`, provider keys, local databases, dependencies, backups or traces with real sessions. Commit lockfile changes with dependency updates. Report which checks actually ran; do not mark unexecuted provider or deployment checks as passed.

@@ -1,4 +1,5 @@
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from types import SimpleNamespace
 import httpx
@@ -9,7 +10,7 @@ from app.db import utcnow, iso
 from app.models import Submission, Contest, ProblemVersion, Assignment
 from app.config import settings
 from app.worker import process_submission
-from app.judge import Judge0, JudgeUnavailable, sql_case
+from app.judge import Judge0, JudgeUnavailable, encode, sql_case
 from app.catalog import CATALOG
 
 
@@ -74,9 +75,11 @@ def test_catalog_never_serializes_hidden_tests(env):
     assert c.get("/api/problems?kind=sql").json()["total"] == 4
 
 
-def test_submission_idempotency_and_collision(env):
+def test_submission_idempotency_and_collision(env, monkeypatch):
     factory, clients = env
     c = clients()
+    published = []
+    monkeypatch.setattr("app.submissions.enqueue", published.append)
     key = str(uuid.uuid4())
     body = {"problem_id": 1, "source": "print(11)", "language": "python"}
     a = c.post("/api/submissions", headers={"Idempotency-Key": key}, json=body)
@@ -84,6 +87,32 @@ def test_submission_idempotency_and_collision(env):
     assert a.status_code == 202 and a.json()["id"] == b.json()["id"]
     body["source"] = "print(12)"
     assert c.post("/api/submissions", headers={"Idempotency-Key": key}, json=body).status_code == 409
+    assert published == [a.json()["id"]]
+
+
+def test_pending_limit_is_per_student_and_allows_replays(env):
+    _, clients = env
+    alice = clients()
+    headers = {"Idempotency-Key": str(uuid.uuid4())}
+    body = {"problem_id": 1, "source": "print(11)", "language": "python"}
+    first = alice.post("/api/submissions", headers=headers, json=body)
+    for _ in range(4):
+        assert submit(alice).status_code == 202
+    assert submit(alice).status_code == 429
+    replay = alice.post("/api/submissions", headers=headers, json=body)
+    assert replay.json()["id"] == first.json()["id"]
+    assert submit(clients("bob")).status_code == 202
+
+
+def test_concurrent_first_submissions_respect_account_limit(env):
+    factory, clients = env
+    with factory() as db:
+        if db.get_bind().dialect.name != "postgresql":
+            pytest.skip("Submission admission relies on PostgreSQL row locks")
+    sessions = [clients() for _ in range(7)]
+    with ThreadPoolExecutor(max_workers=7) as pool:
+        codes = sorted(response.status_code for response in pool.map(submit, sessions))
+    assert codes == [202] * 5 + [429] * 2
 
 
 def test_private_submission_and_hidden_output(env):
@@ -193,6 +222,7 @@ def test_sql_full_workflow_without_external_judge(env, monkeypatch):
     factory, clients = env
     monkeypatch.setattr(settings, "judge0_url", "")
     c = clients()
+    assert c.get("/api/dashboard").json()["recommendations"][0]["kind"] == "sql"
     p = c.get("/api/problems/delivered-shipments").json()
     r = submit(
         c,
@@ -205,8 +235,48 @@ def test_sql_full_workflow_without_external_judge(env, monkeypatch):
     detail = c.get("/api/submissions/" + r.json()["id"]).json()
     assert detail["verdict"] == "ACCEPTED" and len(detail["results"]) == 2
     assert detail["results"][0]["rows"][0] == [1, "Ahmedabad", 120]
-    assert "rows" not in detail["results"][1]
+    assert detail["results"][0]["expected_columns"] == ["id", "city", "amount"]
+    assert not {"rows", "expected", "expected_columns", "ordered"}.intersection(detail["results"][1])
     assert submit(c).status_code == 503
+
+
+def test_personal_catalog_filters_precede_pagination_and_stay_private(env, monkeypatch):
+    factory, clients = env
+    alice, bob = clients(), clients("bob")
+    assert TestClient(app).get("/api/problems?progress=saved").status_code == 401
+    alice.put("/api/bookmarks/21", json={})
+    for pid, mode in [(1, "run"), (2, "submit"), (3, "submit")]:
+        process_submission(submit(alice, pid=pid, mode=mode).json()["id"], factory, AcceptAdapter())
+    monkeypatch.setattr(settings, "testing", False)
+    page = alice.get("/api/problems?progress=solved&limit=1&offset=1")
+    assert page.headers["X-Catalog-Cache"] == "bypass"
+    assert page.json()["total"] == 2 and page.json()["items"][0]["id"] == 3
+    assert alice.get("/api/problems?progress=unsolved").json()["total"] == len(CATALOG) - 2
+    saved = alice.get("/api/problems?progress=saved&kind=sql&q=filtering").json()
+    assert [p["id"] for p in saved["items"]] == [21]
+    for progress in ("solved", "saved"):
+        assert bob.get("/api/problems?progress=" + progress).json()["items"] == []
+    assert alice.get("/api/problems?q=%25").json()["total"] == 0
+
+
+@pytest.mark.parametrize("query", ["SELECT CAST(id AS BLOB) FROM shipments", "SELECT 1e999", "-- no query"])
+def test_invalid_sql_result_still_finishes_and_can_be_opened(env, query):
+    factory, clients = env
+    c = clients()
+    sid = submit(c, pid=21, language="sql", source=query).json()["id"]
+    process_submission(sid, factory)
+    result = c.get("/api/submissions/" + sid).json()
+    assert result["verdict"] == "RUNTIME_ERROR"
+    assert result["results"][0]["error"]
+    assert "error" not in result["results"][1]
+
+
+def test_non_executable_source_is_rejected_before_queueing(env):
+    _, clients = env
+    c = clients()
+    for source in (" \n  ", "print(1)\x00"):
+        assert submit(c, source=source).status_code == 422
+    assert c.get("/api/submissions").json()["total"] == 0
 
 
 @pytest.mark.parametrize(
@@ -248,6 +318,19 @@ def test_judge_adapter_base64_limits_and_verdicts():
     assert "expected_output" not in body
     r = adapter.run("print(11)", 71, {"stdin": "", "expected": "12"}, version)
     assert r["verdict"] == "WRONG_ANSWER"
+
+
+def test_judge_compares_beyond_the_display_limit():
+    def handler(request):
+        if request.method == "POST":
+            return httpx.Response(201, json={"token": "test-token"})
+        return httpx.Response(200, json={"status": {"id": 3}, "stdout": encode("1" + " " * 16000 + "2")})
+
+    version = SimpleNamespace(time_limit=2, memory_limit=131072)
+    with httpx.Client(base_url="https://judge.test", transport=httpx.MockTransport(handler)) as client:
+        result = Judge0(client).run("example", 71, {"stdin": "", "expected": "1"}, version)
+    assert result["verdict"] == "WRONG_ANSWER"
+    assert result["stdout"].endswith("(truncated)")
 
 
 def test_judge_failure_retries_then_terminal_error(env):
@@ -303,6 +386,7 @@ def test_problem_revision_preserves_submission_snapshot(env):
     }
     p = t.post("/api/admin/problems", json=body)
     assert p.status_code == 201, p.text
+    assert t.post("/api/admin/problems", json=body).status_code == 409
     sid = submit(c, pid=p.json()["id"]).json()["id"]
     body["tests"][1]["expected"] = "3"
     revised = t.put("/api/admin/problems/" + str(p.json()["id"]), json=body)

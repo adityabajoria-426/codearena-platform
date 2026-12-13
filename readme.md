@@ -29,7 +29,7 @@ Built by **[Aditya Bajoria](https://github.com/adityabajoria-426)**, the project
 | :---: | :---: | :---: | :---: |
 | **v4.1.0** | **20 algorithms + 4 SQL** | **73 passed** | **8 passed** |
 
-These are the locally verified v4.1 release results. GitHub Actions runs independently after upload; see the [validation record](docs/VALIDATION.md) for the exact scope.
+These are the original v4.1 release results. See the [December QA report](docs/QA-AUDIT.md) and [exercise results](docs/qa-results.csv) for the latest checks.
 
 ![Code Arena overview with saved progress, activity and recommended challenges](docs/screenshots/dashboard.png)
 
@@ -85,7 +85,7 @@ New registrations become students. Privileged roles are assigned by the operator
 ## Engineering behind the experience
 
 - **Durable judging.** A submission is saved before queue publication. Workers claim jobs using leases and commit a verdict only while they own the claim. Duplicate deliveries do not duplicate scores or notifications.
-- **Clear execution boundaries.** SQL runs against fresh, bounded, read-only exercise databases. Python, C++ and Java run through an operator-provided Judge0 service, away from the application host.
+- **Clear execution boundaries.** SQL runs against fresh, bounded, read-only exercise databases. Production uses a separate Judge0 service for Python, C++ and Java. Local developers can opt into a disposable Docker container per test.
 - **Private assessment workflows.** The API enforces ownership, membership, server deadlines and access to private questions. Assessment snapshots keep later edits from changing an active test.
 - **Account security.** Scrypt password hashes, hashed opaque sessions, HttpOnly cookies, password changes, session revocation and shared production rate limits.
 - **Useful operations.** Request references, sanitized JSON logs, queue alerts, private result notifications, public-only catalog caching and bounded retention cleanup.
@@ -125,7 +125,35 @@ WHERE status = 'delivered'
 ORDER BY id;
 ```
 
-**SQL works immediately.** Python, C++ and Java require your own Judge0 endpoint. Optional AI coaching requires your own server-side OpenAI key and model. Neither service is silently enabled; [provider setup](docs/DEPLOYMENT.md#connect-the-code-judge) explains the configuration.
+### Run all four languages locally
+
+SQL works with the default command. For **Python, C++17 and Java 17**, start Docker with Linux containers, stop any running development server and run the following from the repository root.
+
+```bash
+python scripts/dev.py --setup --local-judge
+```
+
+On subsequent runs use `python scripts/dev.py --local-judge`. The first run downloads a Linux image and compilers. This option gives the local worker access to Docker. Use it only on a private development machine with code you trust. Each case runs in a new container with no network or host directories. Startup and compilation take extra time, especially on full submissions. See the [security notes](SECURITY.md).
+
+Open **Practice → Array Total**. The starter does not print an answer. Replace it with this Python example and press **Run samples**.
+
+```python
+n = int(input())
+print(sum(map(int, input().split())))
+```
+
+The sample should print **11**. **Submit** checks four cases. See the [QA report](docs/QA-AUDIT.md) for the C++ and Java examples, test coverage and limitations.
+
+For a shared deployment, configure an [isolated Judge0 service](docs/DEPLOYMENT.md#connect-the-code-judge) on the API and worker. Production rejects the local Docker option. AI coaching is optional and requires a server-side OpenAI key and model.
+
+### Practice tools
+
+- Search by title or topic. Sign in to filter by **Solved**, **Unsolved** or **Saved**. The URL keeps the search, difficulty, progress filter and page when you refresh.
+- In the editor, press **Ctrl+Shift+Enter** to run samples or **Ctrl+Enter** to submit. On macOS, use **Command** instead of **Ctrl**. Sample runs do not affect scores.
+- For a failed SQL sample, compare your output with the expected table. The first different row is highlighted when order matters. Hidden datasets remain private.
+- Reloading after a run retrieves that attempt. If your local draft differs, the editor keeps it until you choose **Load saved code** and confirm. Guest drafts can be imported after signing in from the editor.
+
+![Side-by-side comparison of a SQL sample and the expected result](docs/screenshots/sql-comparison.png)
 
 <details>
 <summary><strong>Local demo accounts</strong></summary>
@@ -182,14 +210,17 @@ python -m pytest
 python -m alembic check
 python -m ruff check . --select F,E9
 cd ../../apps/web
+npm test
 npm run build
 npm run typecheck
 npx playwright install chromium
 cd ../..
 python scripts/e2e.py
+# Additional language tests with Docker
+python scripts/e2e.py --local-judge execution.spec.ts
 ```
 
-Stop the development server first: the browser harness uses ports 3000 and 8000 with its own temporary database. The [validation record](docs/VALIDATION.md) distinguishes real SQL/browser checks from mocked provider contracts and deployment checks that still need a target environment.
+Stop the development server first. The browser harness uses ports 3000 and 8000 with its own temporary database. If port 8000 is occupied, set `CODEARENA_API_PORT` to a free port in your shell before both the web build and the browser tests. The local development launcher also honors this setting. The [validation record](docs/VALIDATION.md) covers the release checks.
 
 </details>
 

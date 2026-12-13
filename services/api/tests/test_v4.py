@@ -159,9 +159,12 @@ def test_recruiter_role_and_revocation_boundaries(env):
     tid = student.get("/api/assessments/" + a["id"]).json()["attempt"]["id"]
     student.post(f"/api/assessment-attempts/{tid}/start")
     other = clients("otherrecruiter")
+    assert student.get("/api/problems/delivered-shipments/hints").status_code == 403
     assert other.post(f"/api/assessments/{a['id']}/invites/{token['id']}/revoke").status_code == 403
     assert owner.post(f"/api/assessments/{a['id']}/invites/{token['id']}/revoke").status_code == 200
     assert student.get("/api/assessments/" + a["id"]).json()["attempt"]["state"] == "Revoked"
+    assert student.get("/api/assessments").json()["invitations"][0]["state"] == "Revoked"
+    assert student.get("/api/problems/delivered-shipments/hints").status_code == 200
     assert submit(student, 21, SQL, language="sql", assessment_attempt_id=tid).status_code == 403
     assert student.get("/api/problems/delivered-shipments?attempt=" + tid).status_code == 403
 

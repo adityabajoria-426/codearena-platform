@@ -1,5 +1,29 @@
 # Release validation
 
+## Four-language audit · December 12, 2026
+
+The [QA report](QA-AUDIT.md) records the latest checks and limitations. All 218 cases passed across 64 language and exercise combinations using the development Docker runner and SQLite. See the [exercise results](qa-results.csv) for each sample output. These checks cover the full-stack source application. Production Judge0 and live AI integrations require separate validation.
+
+## Earlier practice workflow update · December 12, 2026
+
+Tested locally with Python 3.12, Node.js 24, Chromium, SQLite and PostgreSQL 16.2. The results below cover changes since the October release.
+
+| Check | Result |
+|---|---|
+| SQLite API suite | 80 passed. The row-lock test runs only on PostgreSQL. |
+| PostgreSQL platform, reliability and v4 suites | 56 passed, including seven concurrent requests from a new account. Five were admitted and two received HTTP 429. |
+| Schema checks | Alembic reported no drift on SQLite and PostgreSQL. The PostgreSQL upgrade, downgrade and second upgrade used a separate disposable database. |
+| Web | Production build, TypeScript and 13 Vitest tests passed. |
+| Browser | 12 Playwright journeys passed without retries. The four new journeys cover saved-code conflicts and recovery from a failed verdict request, guest sign-in, language isolation with Judge0 offline, and filtered catalog navigation. |
+| Layout | The catalog and SQL editor fit widths of 320, 360, 390, 768, 980, 1024, 1280 and 1440 pixels in Chromium. |
+| Python checks | Ruff passed with `--select F,E9`. |
+
+SQL ran through the local worker. Judge0 and OpenAI checks used test doubles. This run did not cover Docker, Redis, Celery, external providers or a public deployment.
+
+[SQL sample comparison](screenshots/sql-comparison.png) · [Mobile practice catalog](screenshots/mobile-catalog.png)
+
+## October 2026 release
+
 Validated on 2026-10-01 with Python 3.12, Node.js 24, SQLite, and Chromium 153 on Linux. These are results from the local build environment, not a claim that a hosted production deployment has been tested.
 
 | Check | Result | Scope |
@@ -38,6 +62,7 @@ python -m pytest
 python -m alembic check
 python -m ruff check . --select F,E9
 cd ../../apps/web
+npm test
 npm run build
 npm run typecheck
 npx playwright install chromium

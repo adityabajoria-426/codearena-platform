@@ -1088,6 +1088,7 @@ td .mono {
 }
 .catalog-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 13px;
   margin: 25px 0 17px;
@@ -1104,18 +1105,39 @@ td .mono {
   flex: 1;
 }
 .search-field input {
+  min-width: 0;
   background: none;
   border: 0;
   box-shadow: none !important;
-  font-size: 11px;
+  font-size: 13px;
+}
+.search-field:focus-within {
+  border-color: var(--purple);
+}
+.catalog-toolbar .icon-link {
+  background: none;
+  border: none;
+  font-size: 12px;
+  color: var(--purple);
 }
 .catalog-toolbar select {
-  font-size: 11px;
+  font-size: 12px;
 }
 .catalog-count {
   margin-left: auto;
-  font-size: 10px;
-  color: #828da4;
+  font-size: 12px;
+  color: var(--muted);
+}
+.catalog-panel .problem-table {
+  font-size: 13px;
+}
+.catalog-panel th {
+  font-size: 11px;
+  color: #a0aabe;
+}
+.catalog-panel .row-number {
+  color: #8997b2;
+  font-variant-numeric: tabular-nums;
 }
 .catalog-panel > .table-scroll {
   margin-top: 0;
@@ -1171,7 +1193,7 @@ td .mono {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 17px;
-  font-size: 10px;
+  font-size: 12px;
   color: #8b98b0;
 }
 .workspace-heading > a,
@@ -1200,7 +1222,7 @@ td .mono {
   align-items: center;
   gap: 7px;
   padding: 14px 0;
-  font-size: 10px;
+  font-size: 12px;
   color: #929bb0;
 }
 .workspace-tabs button.active {
@@ -1217,7 +1239,7 @@ td .mono {
 .statement-text {
   white-space: pre-wrap;
   color: #bac2d2;
-  font-size: 12px;
+  font-size: 14px;
   line-height: 1.95;
   margin: 25px 0;
 }
@@ -1227,7 +1249,7 @@ td .mono {
   color: #e0e4ed;
 }
 .constraints {
-  font-size: 11px;
+  font-size: 13px;
   line-height: 1.8;
   color: #9da7bc;
 }
@@ -1285,7 +1307,7 @@ td .mono {
   align-items: center;
   padding: 10px 15px;
   border-bottom: 1px solid var(--border);
-  font-size: 11px;
+  font-size: 13px;
   color: #a8b4c9;
 }
 .editor-toolbar > span,
@@ -1295,12 +1317,12 @@ td .mono {
   gap: 9px;
 }
 .editor-toolbar select {
-  font-size: 10px;
+  font-size: 12px;
   padding: 5px 10px;
   min-width: 110px;
 }
 .editor-surface {
-  height: 418px;
+  height: clamp(290px, 41vh, 560px);
   background: #1e1e1e;
 }
 .editor-actions {
@@ -1315,20 +1337,25 @@ td .mono {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 8px;
-  color: #78879a;
+  font-size: 11px;
+  color: #a0adc2;
 }
 .editor-actions > div {
   display: flex;
   gap: 8px;
 }
-.editor-actions kbd {
-  margin-left: 6px;
-  padding: 2px 4px;
-  background: #232b39;
-  font-size: 8px;
-  border-radius: 3px;
-  color: #71819a;
+.editor-column > .notice {
+  margin: 0;
+}
+.result-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 14px 20px 0;
+  gap: 10px;
+}
+.result-notice span {
+  flex: 1 1 180px;
 }
 .result-empty {
   padding: 40px 20px;
@@ -1351,9 +1378,10 @@ td .mono {
 }
 .result-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
-  font-size: 10px;
+  font-size: 12px;
   margin-bottom: 14px;
   color: var(--muted);
 }
@@ -1363,7 +1391,7 @@ td .mono {
   gap: 6px;
   align-items: center;
   color: var(--purple);
-  font-size: 9px;
+  font-size: 11px;
 }
 .test-results details {
   border: 1px solid #2a3341;
@@ -1373,6 +1401,7 @@ td .mono {
 }
 .test-results summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   cursor: pointer;
@@ -1396,6 +1425,51 @@ td .mono {
 }
 .test-output {
   padding: 6px 12px 12px;
+}
+.sql-feedback {
+  color: var(--orange);
+  margin-bottom: 10px;
+  font-size: 12px;
+}
+.sql-comparison {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr));
+  gap: 12px;
+}
+.sql-output {
+  min-width: 0;
+  font-size: 12px;
+}
+.sql-output h4 {
+  margin: 0 0 8px;
+  display: flex;
+  justify-content: space-between;
+}
+.sql-output h4 span {
+  color: var(--muted);
+  font-weight: 400;
+}
+.sql-output .table-scroll {
+  max-height: 280px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+.sql-output th,
+.sql-output td {
+  padding: 7px 10px;
+  font-family: Consolas, "Liberation Mono", monospace;
+  white-space: pre;
+  font-size: 11px;
+}
+.sql-output th {
+  position: sticky;
+  top: 0;
+  background: var(--panel-2);
+  color: #b6c2d9;
+}
+.sql-output .mismatch {
+  color: #ffd39e;
+  background: #f4a84512;
 }
 .test-output pre {
   background: #0a1019;
@@ -1981,9 +2055,6 @@ td .mono {
   .statement {
     padding: 22px 18px;
   }
-  .editor-actions > span kbd {
-    display: none;
-  }
   .welcome-code {
     display: none;
   }
@@ -2028,7 +2099,7 @@ td .mono {
     display: none;
   }
   .workspace-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .statement {
     max-height: 500px;
@@ -2172,7 +2243,7 @@ td .mono {
     display: flex;
   }
   .catalog-toolbar {
-    flex-wrap: wrap;
+    gap: 8px;
   }
   .search-field {
     max-width: none;
@@ -2182,10 +2253,29 @@ td .mono {
     margin-left: auto;
   }
   .catalog-toolbar select {
-    font-size: 10px;
+    flex: 1;
+    font-size: 12px;
+    padding: 10px 8px;
   }
   .table-scroll table {
     min-width: 550px;
+  }
+  .catalog-panel .problem-table {
+    min-width: 0;
+    font-size: 12px;
+  }
+  .catalog-panel .problem-table :is(td, th):nth-child(n + 4) {
+    display: none;
+  }
+  .catalog-panel .problem-table :is(td, th) {
+    padding: 14px 8px;
+  }
+  .catalog-panel .problem-table :is(td, th):first-child {
+    width: 36px;
+  }
+  .catalog-panel .problem-table td a {
+    display: block;
+    overflow-wrap: anywhere;
   }
   .test-output .table-scroll table,
   .sample .table-scroll table {
@@ -2228,7 +2318,9 @@ td .mono {
     padding: 18px 12px;
   }
   .workspace-tabs {
-    padding: 0 20px;
+    padding: 0 12px;
+    justify-content: space-between;
+    gap: 8px;
   }
   .statement {
     padding: 22px;
@@ -2240,7 +2332,7 @@ td .mono {
     flex-wrap: wrap;
   }
   .editor-actions > span {
-    font-size: 8px;
+    font-size: 11px;
   }
   .editor-actions .button {
     font-size: 10px;
@@ -2253,7 +2345,7 @@ td .mono {
     flex-wrap: wrap;
   }
   .result-heading > a {
-    font-size: 8px;
+    font-size: 11px;
   }
   .test-results summary {
     font-size: 9px;

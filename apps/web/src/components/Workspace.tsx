@@ -26,6 +26,7 @@ import {
   Problem,
   AssessmentDetail,
 } from "@/lib/api";
+import { readDraft } from "@/lib/drafts";
 import { useResource, ErrorBox, Spinner, Tag } from "./ui";
 import { ResultPanel } from "./Practice";
 import Coach from "./Coach";
@@ -55,7 +56,14 @@ export default function Workspace({
     <WorkspaceBody
       p={p}
       user={user}
-      key={`${p.id}:${p.current_version}:${attempt || "practice"}`}
+      key={JSON.stringify([
+        user?.id,
+        p.id,
+        p.current_version,
+        attempt,
+        params.get("contest"),
+        params.get("assignment"),
+      ])}
     />
   );
 }
@@ -63,102 +71,162 @@ export default function Workspace({
 function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
   const params = useSearchParams();
   const router = useRouter();
-  const [lang, setLang] = useState(p.kind === "sql" ? "sql" : "python");
-  const [code, setCode] = useState("");
-  const [ready, setReady] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const owner = user?.id ?? "guest";
+  const attempt = params.get("attempt");
+  const contest = params.get("contest");
+  const assignment = params.get("assignment");
+  const sid = user ? params.get("submission") : null;
+  const resume =
+    user && !attempt && !contest && !assignment && !sid
+      ? params.get("resume")
+      : null;
+  const languages = p.kind === "sql" ? ["sql"] : ["python", "cpp", "java"];
+  const initialLanguage =
+    resume && languages.includes(resume) ? resume : languages[0];
+  const [guest, setGuest] = useState(() =>
+    resume ? readDraft("guest", p, initialLanguage, null) : null,
+  );
+  const [draft, setDraft] = useState(() =>
+    readDraft(owner, p, initialLanguage, attempt),
+  );
+  const { language: lang, code, saved } = draft;
+  const login = `/login?challenge=${encodeURIComponent(p.slug)}&language=${lang}`;
+  const [restoring, setRestoring] = useState(!!sid);
+  const [busy, setBusy] = useState<"run" | "submit" | null>(null);
+  const request = useRef<AbortController | null>(null);
+  const [pollError, setPollError] = useState("");
   const [error, setError] = useState("");
   const [result, setResult] = useState<Submission | null>(null);
   const [tab, setTab] = useState("description");
   const [hints, setHints] = useState<string[]>([]);
   const [hintError, setHintError] = useState("");
-  const [saved, setSaved] = useState(false);
   const { data: health } = useResource<Health>("/health");
   const { data: bookmarks, reload: reloadBookmarks } = useResource<{
     items: Problem[];
   }>(user && p.visibility === "public" ? "/bookmarks" : null);
-  const { data: assessment, reload: reloadAssessment } =
-    useResource<AssessmentDetail>(
-      params.get("assessment")
-        ? "/assessments/" + params.get("assessment")
-        : null,
-    );
+  const {
+    data: assessment,
+    error: assessmentError,
+    reload: reloadAssessment,
+  } = useResource<AssessmentDetail>(
+    attempt && p.assessment_id ? "/assessments/" + p.assessment_id : null,
+  );
   useEffect(() => {
-    if (!params.get("assessment")) return;
+    if (!attempt || !p.assessment_id) return;
     const t = setInterval(reloadAssessment, 5000);
     return () => clearInterval(t);
-  }, [params, reloadAssessment]);
-  const restored = useRef(false);
-  const draftSuffix = params.get("attempt")
-    ? ":assessment:" + params.get("attempt")
-    : "";
-  const draftKey = `arena:draft:${user?.id || "guest"}:${p.id}:${p.current_version}:${lang}${draftSuffix}`;
+  }, [attempt, p.assessment_id, reloadAssessment]);
+  const [expired, setExpired] = useState(false);
   useEffect(() => {
-    try {
-      setCode(localStorage.getItem(draftKey) ?? p.starter[lang] ?? "");
-    } catch {
-      setCode(p.starter[lang] ?? "");
+    const end = assessment?.attempt?.expires_at;
+    if (!end || !assessment) return;
+    const delay = Date.parse(end) - Date.parse(assessment.server_now);
+    const t = setTimeout(() => setExpired(true), Math.max(0, delay));
+    return () => clearTimeout(t);
+  }, [assessment]);
+  const assessmentClosed =
+    !!attempt &&
+    (expired ||
+      !!assessmentError ||
+      assessment?.attempt?.id !== attempt ||
+      assessment.attempt.state !== "In progress");
+  const resultsPanel = useRef<HTMLElement>(null);
+  useEffect(() => () => request.current?.abort(), []);
+
+  useEffect(() => {
+    if (!sid || sid === result?.id) {
+      setRestoring(false);
+      return;
     }
-    setReady(true);
-  }, [draftKey, lang, p.starter]);
-  useEffect(() => {
-    const sid = params.get("submission");
-    if (!sid || !user || restored.current) return;
-    restored.current = true;
-    api<Submission>("/submissions/" + sid)
+    const controller = new AbortController();
+    setRestoring(true);
+    setError("");
+    api<Submission>("/submissions/" + encodeURIComponent(sid), {
+      signal: controller.signal,
+    })
       .then((s) => {
-        if (s.problem_id !== p.id) return;
-        setLang(s.language);
+        if (controller.signal.aborted) return;
+        if (
+          s.problem_id !== p.id ||
+          (s.assessment_attempt_id ?? null) !== attempt ||
+          (s.contest_id ?? null) !== contest ||
+          (s.assignment_id ?? null) !== assignment
+        ) {
+          setError("This attempt belongs to a different workspace.");
+          return;
+        }
+        // Viewing history must never overwrite a newer draft, even an empty one.
+        setDraft(readDraft(owner, p, s.language, attempt, s.source));
         setResult(s);
-        try {
-          localStorage.setItem(
-            `arena:draft:${user.id}:${p.id}:${p.current_version}:${s.language}${draftSuffix}`,
-            s.source || "",
-          );
-        } catch {}
-        setCode(s.source || "");
       })
-      .catch((e) => setError(e.message));
-  }, [params, user, p]);
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRestoring(false);
+      });
+    return () => controller.abort();
+  }, [sid, result?.id, p, owner, attempt, contest, assignment]);
+
+  const pending = !!result && ["QUEUED", "RUNNING"].includes(result.verdict);
   useEffect(() => {
-    if (!result || !["QUEUED", "RUNNING"].includes(result.verdict)) return;
-    let active = true;
-    const t = setInterval(
-      () =>
-        api<Submission>("/submissions/" + result.id)
-          .then((s) => {
-            if (active) setResult(s);
-          })
-          .catch((e) => {
-            if (active) setError(e.message);
-          }),
-      1200,
-    );
+    if (!result || !pending || pollError) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      api<Submission>("/submissions/" + result.id, {
+        signal: controller.signal,
+      })
+        .then((s) => {
+          if (controller.signal.aborted) return;
+          setResult(s);
+          if (s.mode === "submit" && s.finished_at)
+            window.dispatchEvent(new Event("arena:inbox"));
+        })
+        .catch((e) => {
+          if (!controller.signal.aborted) setPollError(e.message);
+        });
+    }, 1200);
     return () => {
-      active = false;
-      clearInterval(t);
+      clearTimeout(timer);
+      controller.abort();
     };
-  }, [result]);
-  function edit(s: string) {
-    setCode(s);
-    setSaved(false);
+  }, [result, pending, pollError]);
+
+  function edit(value: string) {
+    let saved = false;
     try {
-      localStorage.setItem(draftKey, s);
-      setSaved(true);
+      localStorage.setItem(draft.key, value);
+      saved = true;
     } catch {
       setError(
-        "Draft storage is unavailable in this browser. Copy your code before closing the page.",
+        "Draft storage is unavailable. Copy your code before leaving this page.",
       );
     }
+    setDraft({ ...draft, code: value, saved });
   }
+
+  function rememberSubmission(id: string | null) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set("submission", id);
+    else url.searchParams.delete("submission");
+    window.history.replaceState(null, "", url);
+  }
+
+  const judging = !!busy || pending;
+  const unavailable = !!health && !health.languages.includes(lang);
+  const blocked =
+    judging || restoring || unavailable || assessmentClosed || !code.trim();
+  const changed = result?.source !== undefined && result.source !== code;
+
   async function execute(mode: "run" | "submit") {
+    if (blocked || request.current) return;
     if (!user) {
-      router.push("/login");
+      router.push(login);
       return;
     }
-    if (busy || (result && ["QUEUED", "RUNNING"].includes(result.verdict)))
-      return;
-    setBusy(true);
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(mode);
     setError("");
     try {
       const s = await send<Submission>(
@@ -168,21 +236,49 @@ function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
           source: code,
           language: lang,
           mode,
-          contest_id: params.get("contest"),
-          assignment_id: params.get("assignment"),
-          assessment_attempt_id: params.get("attempt"),
+          contest_id: contest,
+          assignment_id: assignment,
+          assessment_attempt_id: attempt,
         },
-        { headers: { "Idempotency-Key": crypto.randomUUID() } },
+        {
+          signal: controller.signal,
+          headers: { "Idempotency-Key": crypto.randomUUID() },
+        },
       );
+      if (controller.signal.aborted) return;
       setResult(s);
+      rememberSubmission(s.id);
+      resultsPanel.current?.scrollIntoView({ block: "nearest" });
     } catch (e) {
-      setError((e as Error).message);
+      if (!controller.signal.aborted) setError((e as Error).message);
     } finally {
-      setBusy(false);
+      request.current = null;
+      setBusy(null);
     }
   }
-  const judging =
-    busy || (!!result && ["QUEUED", "RUNNING"].includes(result.verdict));
+  if (assessmentClosed) {
+    if (!assessment && !assessmentError && p.assessment_id) return <Spinner />;
+    return (
+      <section className="panel v4-panel">
+        <h1>
+          {assessment?.attempt?.state === "Revoked"
+            ? "Invitation revoked"
+            : assessmentError
+              ? "Unable to verify assessment access"
+              : "Assessment closed"}
+        </h1>
+        <ErrorBox error={assessmentError} />
+        <Link
+          className="button"
+          href={
+            p.assessment_id ? "/assessments/" + p.assessment_id : "/assessments"
+          }
+        >
+          Back to assessment
+        </Link>
+      </section>
+    );
+  }
   return (
     <>
       {assessment?.attempt && (
@@ -239,6 +335,10 @@ function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
               <button
                 className={tab === "hints" ? "active" : ""}
                 onClick={async () => {
+                  if (!user) {
+                    router.push(login);
+                    return;
+                  }
                   setTab("hints");
                   setHintError("");
                   try {
@@ -398,6 +498,28 @@ function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
           </div>
         </section>
         <div className="editor-column">
+          {guest?.saved && guest.language === lang && guest.code !== code && (
+            <div className="notice result-notice">
+              <span>This browser has a guest draft for this problem.</span>
+              <button
+                className="button small"
+                onClick={() => {
+                  if (
+                    !saved ||
+                    confirm("Replace your current draft with the guest draft?")
+                  ) {
+                    edit(guest.code);
+                    setGuest(null);
+                  }
+                }}
+              >
+                Use guest draft
+              </button>
+              <button className="button small" onClick={() => setGuest(null)}>
+                Dismiss
+              </button>
+            </div>
+          )}
           <section className="panel editor-panel">
             <div className="editor-toolbar">
               <span>
@@ -408,26 +530,30 @@ function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
                 <select
                   aria-label="Programming language"
                   value={lang}
-                  onChange={(e) => setLang(e.target.value)}
-                  disabled={judging}
+                  onChange={(e) => {
+                    setDraft(readDraft(owner, p, e.target.value, attempt));
+                    setResult(null);
+                    if (sid) rememberSubmission(null);
+                    setError("");
+                  }}
+                  disabled={judging || restoring}
                 >
-                  {(p.kind === "sql" ? ["sql"] : ["python", "cpp", "java"]).map(
-                    (l) => (
-                      <option key={l} value={l}>
-                        {l === "cpp"
-                          ? "C++"
-                          : l === "sql"
-                            ? "SQLite"
-                            : l === "java"
-                              ? "Java"
-                              : "Python"}
-                      </option>
-                    ),
-                  )}
+                  {languages.map((l) => (
+                    <option key={l} value={l}>
+                      {l === "cpp"
+                        ? "C++"
+                        : l === "sql"
+                          ? "SQLite"
+                          : l === "java"
+                            ? "Java"
+                            : "Python"}
+                    </option>
+                  ))}
                 </select>
                 <button
                   className="icon-button"
                   aria-label="Reset to starter code"
+                  disabled={restoring}
                   onClick={() => {
                     if (confirm("Replace this draft with the starter code?"))
                       edit(p.starter[lang] || "");
@@ -438,11 +564,15 @@ function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
               </div>
             </div>
             <div className="editor-surface">
-              {ready && (
+              {restoring ? (
+                <Spinner />
+              ) : (
                 <CodeEditor
+                  key={draft.key}
                   value={code}
                   language={lang}
                   onChange={edit}
+                  onRun={() => void execute("run")}
                   onSubmit={() => void execute("submit")}
                 />
               )}
@@ -457,44 +587,95 @@ function WorkspaceBody({ p, user }: { p: ProblemDetail; user: User | null }) {
                 ) : (
                   "Drafts stay in this browser"
                 )}
-                <kbd>Ctrl ↵</kbd>
               </span>
               <div>
                 <button
                   className="button small"
-                  disabled={judging || !code.trim()}
+                  disabled={blocked}
+                  title="Run samples (Ctrl / ⌘ + Shift + Enter)"
                   onClick={() => void execute("run")}
                 >
                   <Play size={14} />
-                  Run samples
+                  {busy === "run" || (pending && result?.mode === "run")
+                    ? "Running…"
+                    : "Run samples"}
                 </button>
                 <button
                   className="button primary small"
-                  disabled={judging || !code.trim()}
+                  disabled={blocked}
+                  title="Submit (Ctrl / ⌘ + Enter)"
                   onClick={() => void execute("submit")}
                 >
                   <Send size={14} />
-                  {judging ? "Judging…" : "Submit"}
+                  {busy === "submit" || (pending && result?.mode === "submit")
+                    ? "Judging…"
+                    : "Submit"}
                 </button>
               </div>
             </div>
           </section>
           <ErrorBox error={error} />
-          {health && !health.judge_configured && p.kind !== "sql" && (
+          {unavailable && (
             <div className="notice">
-              Code execution needs a Judge0 connection. Your editor and drafts
-              are ready. <Link href="/sql">Try the SQL lab</Link> while the
-              administrator configures it.
+              {health.judge_configured
+                ? "Execution is unavailable for this language. Try another language."
+                : "Code execution is offline. For local practice, start scripts/dev.py with --local-judge and Docker, or configure Judge0. You can still edit and save drafts."}{" "}
+              <Link href="/sql">Practice in SQL Lab</Link>
             </div>
           )}
-          <section className="panel results-panel">
+          {!user && !unavailable && (
+            <div className="notice">
+              <Link href={login}>Sign in</Link> to run samples and submit your
+              solution.
+            </div>
+          )}
+          <section
+            ref={resultsPanel}
+            className="panel results-panel"
+            aria-label="Test results"
+          >
             <div className="panel-title">
               <h2>Test results</h2>
               <span className="muted">
                 {result ? "Saved to your account" : "Ready when you are"}
               </span>
             </div>
-            <ResultPanel submission={result} />
+            {changed && (
+              <div className="notice result-notice">
+                <span>
+                  These results are for different code. Your draft is unchanged.
+                </span>
+                <button
+                  className="button small"
+                  onClick={() => {
+                    if (
+                      confirm(
+                        "Replace your current draft with the code from this attempt?",
+                      )
+                    )
+                      edit(result.source!);
+                  }}
+                >
+                  Load saved code
+                </button>
+              </div>
+            )}
+            {pollError && (
+              <div className="error result-notice" role="alert">
+                <span>Couldn’t refresh the verdict. {pollError}</span>
+                <button
+                  className="button small"
+                  onClick={() => setPollError("")}
+                >
+                  Check again
+                </button>
+              </div>
+            )}
+            {busy || restoring ? (
+              <Spinner />
+            ) : (
+              <ResultPanel submission={result} />
+            )}
           </section>
         </div>
       </div>

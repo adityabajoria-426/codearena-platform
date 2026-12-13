@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Circle, LoaderCircle, X } from "lucide-react";
 import { api, Problem, Submission, verdictLabel, date } from "@/lib/api";
@@ -87,10 +87,12 @@ export function ProblemRows({
   problems,
   solved = [],
   context = "",
+  catalog = false,
 }: {
   problems: Problem[];
   solved?: number[];
   context?: string;
+  catalog?: boolean;
 }) {
   return (
     <div className="table-scroll">
@@ -112,15 +114,25 @@ export function ProblemRows({
             <tr key={p.id}>
               <td>
                 {solved.includes(p.id) ? (
-                  <Check className="green" size={17} />
+                  <Check
+                    className="green"
+                    size={17}
+                    aria-label="Solved"
+                    role="img"
+                  />
                 ) : (
-                  <Circle size={15} className="muted" />
+                  <Circle
+                    size={15}
+                    className="muted"
+                    aria-label="Unsolved"
+                    role="img"
+                  />
                 )}
               </td>
               <td>
                 <Link href={"/problems/" + p.slug + context}>
                   <span className="row-number">
-                    {String(i + 1).padStart(2, "0")}
+                    {String(catalog ? p.id : i + 1).padStart(2, "0")}
                   </span>
                   {p.title}
                 </Link>
@@ -201,6 +213,39 @@ export function Modal({
   children: React.ReactNode;
   onClose: () => void;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const previous = document.activeElement;
+    const dialog = panel.current;
+    if (!dialog) return;
+    const controls = () =>
+      Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'a[href],button:enabled,input:enabled,textarea:enabled,select:enabled,[tabindex="0"]',
+        ),
+      ).filter((node) => node.getClientRects().length);
+    (
+      dialog.querySelector<HTMLElement>("input:enabled") || controls()[0]
+    )?.focus();
+    const trap = (e: KeyboardEvent) => {
+      if (e.key !== "Tab") return;
+      const items = controls();
+      const first = items[0],
+        last = items[items.length - 1];
+      if (
+        !dialog.contains(document.activeElement) ||
+        document.activeElement === (e.shiftKey ? first : last)
+      ) {
+        e.preventDefault();
+        (e.shiftKey ? last : first)?.focus();
+      }
+    };
+    document.addEventListener("keydown", trap);
+    return () => {
+      document.removeEventListener("keydown", trap);
+      if (previous instanceof HTMLElement) previous.focus();
+    };
+  }, []);
   useEffect(() => {
     const close = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -211,6 +256,7 @@ export function Modal({
   return (
     <div className="modal-backdrop">
       <section
+        ref={panel}
         className="modal"
         role="dialog"
         aria-modal="true"

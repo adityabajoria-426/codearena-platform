@@ -29,8 +29,15 @@ class Settings:
     ai_user_daily_limit: int = field(default_factory=lambda: int(os.getenv("AI_USER_DAILY_LIMIT", "20")))
     ai_global_daily_limit: int = field(default_factory=lambda: int(os.getenv("AI_GLOBAL_DAILY_LIMIT", "200")))
     testing: bool = False
+    local_judge: bool = field(default_factory=lambda: os.getenv("CODEARENA_LOCAL_JUDGE") == "1")
+
+    @property
+    def judge_configured(self):
+        return self.local_judge or bool(self.judge0_url)
 
     def validate(self):
+        if self.local_judge and (self.environment != "development" or self.queue_mode != "local" or self.judge0_url):
+            raise RuntimeError("Local judging requires development mode, a local queue and no external judge")
         if not 0 <= self.catalog_cache_seconds <= 300:
             raise RuntimeError("CATALOG_CACHE_SECONDS must be between 0 and 300")
         if not 1 <= self.db_pool_size <= 50 or not 0 <= self.db_max_overflow <= 50:

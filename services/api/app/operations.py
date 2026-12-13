@@ -84,7 +84,7 @@ def operations(user=Depends(administrator), db=Depends(get_db)):
             for e in recent_errors
         ],
         "catalog_cache_seconds": settings.catalog_cache_seconds,
-        "judge_configured": bool(settings.judge0_url),
+        "judge_configured": settings.judge_configured,
         "ai_configured": bool(settings.openai_api_key and settings.ai_model),
         "failures": [
             {"id": s.id, "problem_id": s.problem_id, "attempts": s.attempts, "created_at": iso(s.created_at)}
